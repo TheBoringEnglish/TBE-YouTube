@@ -396,6 +396,7 @@ class YouTubeCaptionProvider {
       if (this.#toggleButton) {
         this.#toggleButton.style.opacity = "1";
       }
+      this.#startButtonCheckInterval();
       // 如果已有字幕数据且 YouTube 字幕按钮开启，立即重新启动接管
       const ytSubtitleBtn = document.querySelector(YT_SUBTITLE_BTN_SELECT);
       const isYtCcOn = !ytSubtitleBtn || ytSubtitleBtn.getAttribute("aria-pressed") === "true";
@@ -2056,20 +2057,24 @@ class YouTubeCaptionProvider {
 
     const videoEl = this.#videoEl;
     const videoContainer = videoEl?.parentElement?.parentElement;
-    if (videoContainer) {
-      videoContainer.appendChild(notificationEl);
+    const mountPoint = document.fullscreenElement || videoContainer || document.body;
+    if (mountPoint) {
+      mountPoint.appendChild(notificationEl);
       this.#notificationEl = notificationEl;
-    } else {
-      const mountPoint = document.fullscreenElement || document.body;
-      if (mountPoint) {
-        mountPoint.appendChild(notificationEl);
-        this.#notificationEl = notificationEl;
-      }
     }
   }
 
   #showNotification(message, duration = 2000) {
-    if (!this.#notificationEl || !document.contains(this.#notificationEl)) {
+    const isFullscreen = !!document.fullscreenElement;
+    if (
+      !this.#notificationEl ||
+      !document.contains(this.#notificationEl) ||
+      (isFullscreen && !document.fullscreenElement.contains(this.#notificationEl))
+    ) {
+      if (this.#notificationEl) {
+        this.#notificationEl.remove();
+        this.#notificationEl = null;
+      }
       this.#createNotificationElement();
     }
     if (!this.#notificationEl) return;

@@ -2214,6 +2214,10 @@ export class YouTubeSubtitleList {
     this.tooltipEl.replaceChildren(loadingDiv);
 
     // 将提示框定位在侧边栏高亮词旁边 (absolute定位，增加双向边界防溢出保护)
+    if (!this.activeWordEl || !document.contains(this.activeWordEl)) {
+      this._hideWordTooltip();
+      return;
+    }
     const rect = this.activeWordEl.getBoundingClientRect();
     const tooltipWidth = Math.min(320, Math.max(260, window.innerWidth - 30));
     
@@ -2250,7 +2254,7 @@ export class YouTubeSubtitleList {
           examples = JSON.parse(this.activeWordEl.dataset.examples || "[]");
         } catch (e) {}
 
-        const currentTimeMs = this.videoEl.currentTime * 1000;
+        const currentTimeMs = this.videoEl ? this.videoEl.currentTime * 1000 : 0;
         const event = new CustomEvent('theboringenglish-add-word', { 
           detail: { 
             word,
@@ -2336,7 +2340,7 @@ export class YouTubeSubtitleList {
         }
       }
  
-      const currentTimeMs = this.videoEl.currentTime * 1000;
+      const currentTimeMs = this.videoEl ? this.videoEl.currentTime * 1000 : 0;
       
       const event = new CustomEvent('theboringenglish-add-word', { 
         detail: { 

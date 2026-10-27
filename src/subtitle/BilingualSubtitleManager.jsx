@@ -503,27 +503,25 @@ export class BilingualSubtitleManager {
     this.#tooltipEl.replaceChildren(loadingDiv);
     
     // 将提示框定位在播放器右上角（自适应视口宽度与全屏边界保护）
-    const videoContainer = this.#videoEl.parentElement?.parentElement;
-    if (videoContainer) {
-      const isFullscreen = !!document.fullscreenElement;
-      const containerRect = isFullscreen
-        ? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
-        : videoContainer.getBoundingClientRect();
-      const tooltipWidth = Math.min(450, Math.max(280, window.innerWidth - 40));
-      const tooltipHeight = Math.min(600, window.innerHeight - 40);
-      
-      // 定位在播放器右上角，距离右边缘45px，上下边缘各20px
-      const left = containerRect.right - tooltipWidth - 45;
-      const top = containerRect.top + 20;
-      
-      // 确保提示框不会超出浏览器窗口边界
-      const maxLeft = Math.max(10, window.innerWidth - tooltipWidth - 20);
-      this.#tooltipEl.style.left = Math.min(maxLeft, Math.max(10, left)) + "px";
-      this.#tooltipEl.style.top = Math.max(10, top) + "px";
-      this.#tooltipEl.style.maxWidth = tooltipWidth + "px";
-      this.#tooltipEl.style.maxHeight = tooltipHeight + "px";
-      this.#tooltipEl.style.overflow = "auto";
-    }
+    const videoContainer = this.#videoEl?.parentElement?.parentElement;
+    const isFullscreen = !!document.fullscreenElement;
+    const containerRect = videoContainer && !isFullscreen
+      ? videoContainer.getBoundingClientRect()
+      : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const tooltipWidth = Math.min(450, Math.max(280, window.innerWidth - 40));
+    const tooltipHeight = Math.min(600, window.innerHeight - 40);
+    
+    // 定位在播放器右上角，距离右边缘45px，上下边缘各20px
+    const left = containerRect.right - tooltipWidth - 45;
+    const top = containerRect.top + 20;
+    
+    // 确保提示框不会超出浏览器窗口边界
+    const maxLeft = Math.max(10, window.innerWidth - tooltipWidth - 20);
+    this.#tooltipEl.style.left = Math.min(maxLeft, Math.max(10, left)) + "px";
+    this.#tooltipEl.style.top = Math.max(10, top) + "px";
+    this.#tooltipEl.style.maxWidth = tooltipWidth + "px";
+    this.#tooltipEl.style.maxHeight = tooltipHeight + "px";
+    this.#tooltipEl.style.overflow = "auto";
 
     const mountPoint = document.fullscreenElement || document.body;
     mountPoint.appendChild(this.#tooltipEl);
@@ -894,8 +892,30 @@ export class BilingualSubtitleManager {
    * 视频播放时间更新时的回调，负责更新字幕和触发预翻译。
    */
   onTimeUpdate() {
+    if (!this.#videoEl) return;
     const currentTimeMs = this.#videoEl.currentTime * 1000;
-    const subtitleIndex = this.#findSubtitleIndexForTime(currentTimeMs);
+
+    let subtitleIndex = -1;
+    // O(1) Fast-Path: 95%+ of playback time is within current subtitle or advances to immediately next
+    if (
+      this.#currentSubtitleIndex >= 0 &&
+      this.#currentSubtitleIndex < this.#formattedSubtitles.length
+    ) {
+      const cur = this.#formattedSubtitles[this.#currentSubtitleIndex];
+      if (currentTimeMs >= cur.start && currentTimeMs <= cur.end) {
+        subtitleIndex = this.#currentSubtitleIndex;
+      } else if (
+        this.#currentSubtitleIndex + 1 < this.#formattedSubtitles.length &&
+        currentTimeMs >= this.#formattedSubtitles[this.#currentSubtitleIndex + 1].start &&
+        currentTimeMs <= this.#formattedSubtitles[this.#currentSubtitleIndex + 1].end
+      ) {
+        subtitleIndex = this.#currentSubtitleIndex + 1;
+      }
+    }
+
+    if (subtitleIndex === -1) {
+      subtitleIndex = this.#findSubtitleIndexForTime(currentTimeMs);
+    }
 
     if (subtitleIndex !== this.#currentSubtitleIndex) {
       this.#currentSubtitleIndex = subtitleIndex;
@@ -924,6 +944,7 @@ export class BilingualSubtitleManager {
   #findSubtitleIndexForTime(currentTimeMs) {
     // 使用二分查找 O(log n)，对长视频性能更优
     const subs = this.#formattedSubtitles;
+    if (!subs.length) return -1;
     let lo = 0;
     let hi = subs.length - 1;
     while (lo <= hi) {
@@ -936,6 +957,13 @@ export class BilingualSubtitleManager {
       } else {
         return mid; // 命中
       }
+    }
+    // 防御性边缘判定，兼容 YouTube 字幕轻微重叠或舍入边界
+    if (lo < subs.length && currentTimeMs >= subs[lo].start && currentTimeMs <= subs[lo].end) {
+      return lo;
+    }
+    if (hi >= 0 && currentTimeMs >= subs[hi].start && currentTimeMs <= subs[hi].end) {
+      return hi;
     }
     return -1;
   }
