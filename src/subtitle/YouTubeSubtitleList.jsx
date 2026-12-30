@@ -1,8 +1,22 @@
 import { logger } from "../libs/log";
-import { syncWordToWeb, importSubtitleToWeb } from "../apis/theboringenglish";
+import { syncWordToWeb } from "../apis/theboringenglish";
 import { apiMicrosoftDict, apiTranslate } from "../apis/index";
 import { newI18n } from "../config/i18n";
 import { speakWord } from "../libs/speech";
+import { getSettingWithDefault } from "../libs/storage";
+import { createBrandMarkSVG } from "../libs/svg";
+
+const ICON_SVG = {
+  cloudUpload: `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="m8 17 4-4 4 4"/></svg>`,
+  download: `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+  chevronDown: `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+  speaker: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  moon: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+  sun: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`,
+  bookOpen: `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+};
 
 
 /**
@@ -17,6 +31,7 @@ export class YouTubeSubtitleList {
     this.subtitleDataTime = [];
     this.bilingualSubtitles = [];
     this.vocabulary = [];
+    this._expandedWords = new Set();
 
     this.container = null;
     this.subtitleListEl = null;
@@ -33,11 +48,20 @@ export class YouTubeSubtitleList {
     this._theme = this._detectTheme();
 
     this.activeTab = "subtitles";
+    this._vocabTabBtn = null;
+    this._onExportDocClick = null;
 
     this.hoverTimeout = null;
     this.tooltipEl = null;
     this.isHoveringTooltip = false;
     this.activeWordEl = null;
+    this._wasPlayingBeforeHover = false;
+
+    this._onDocClick = null;
+    this._onVideoEnded = () => this.turnOffAutoSub();
+    this._onVideoSeeked = () => this._scrollToCurrentTime(true, "instant");
+    this._onWordHover = this.handleWordHover.bind(this);
+    this._onWordHoverOut = this.handleWordHoverOut.bind(this);
 
     this.handleWordAdded = this.handleWordAdded.bind(this);
     document.addEventListener("theboringenglish-add-word", this.handleWordAdded);
@@ -106,7 +130,7 @@ export class YouTubeSubtitleList {
           if (config && config.isConnected && config.token) {
             const formattedExamples = examples.map(ex => ({
               text: ex.eng || ex.text || "",
-              translation: ex.chs || ex.translation || ""
+              translation: ex.chs || ex.trans || ex.translation || ""
             }));
 
             await syncWordToWeb(config.serverUrl, config.token, {
@@ -151,6 +175,7 @@ export class YouTubeSubtitleList {
       tabBorder: 'var(--theboringenglish-tab-border)',
       btnBg: 'var(--theboringenglish-btn-bg)',
       dragHandle: 'var(--theboringenglish-drag-handle)',
+      dragHandleHover: 'var(--theboringenglish-primary)',
       primaryBorder: 'var(--theboringenglish-primary)',
       accent: 'var(--theboringenglish-accent)',
       accentSubtle: 'var(--theboringenglish-accent-subtle)',
@@ -254,83 +279,222 @@ export class YouTubeSubtitleList {
     return handle;
   }
 
+  _resolveUiLang() {
+    const to = this.provider?.setting?.toLang || "";
+    if (to === "zh-CN") return "zh";
+    if (to === "zh-TW") return "zh_TW";
+    if (to) return to.split("-")[0] || "en";
+    return this.provider?.setting?.uiLang || "en";
+  }
+
+  _t(key) {
+    return newI18n(this._resolveUiLang())(key);
+  }
+
   // ==================== 生词本渲染 ====================
+  _updateVocabTabBadge() {
+    if (!this._vocabTabBtn) return;
+    const count = this.vocabulary.length;
+    const label = this._t("vocabulary_tab");
+    this._vocabTabBtn.textContent = count > 0 ? `${label} (${count})` : label;
+  }
+
   _renderVocabulary() {
+    this._updateVocabTabBadge();
     if (!this.vocabularyListEl) return;
     const s = this._styles;
     this.vocabularyListEl.replaceChildren();
 
-    // 导出按钮栏
+    // 单行紧凑工具栏：左侧 Sync Words，右侧 Export ▾ 下拉 + Clear
     const exportBar = document.createElement("div");
     Object.assign(exportBar.style, {
-      padding: "10px 16px",
-      borderBottom: `1px solid ${s.border || s.divider}`,
-      display: "flex",
+      padding: "8px 14px",
+      borderBottom: `1px solid ${s.divider}`,
+      display: this.vocabulary.length > 0 ? "flex" : "none",
       alignItems: "center",
-      justifyContent: "flex-end",
-      gap: "6px",
+      justifyContent: "space-between",
+      gap: "8px",
       flexShrink: "0",
-      flexWrap: "wrap",
+      flexWrap: "nowrap",
+      fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif",
+      position: "relative",
     });
 
     if (this.vocabulary.length > 0) {
       const syncBtn = document.createElement("button");
-      syncBtn.textContent = "☁️ Sync to Web";
-      syncBtn.title = "Batch sync all vocabulary to TheBoringEnglish Web account (一键同步到主站)";
+      syncBtn.innerHTML = `${ICON_SVG.cloudUpload}<span>${this._t("sync_words")}</span>`;
+      syncBtn.title = "Sync all vocabulary to TheBoringEnglish Web";
       Object.assign(syncBtn.style, {
         padding: "5px 11px",
+        height: "28px",
         background: "linear-gradient(135deg, rgba(255, 122, 0, 0.16) 0%, rgba(234, 88, 12, 0.1) 100%)",
         color: s.warmGold || "#f59e0b",
-        border: "1px solid rgba(245, 158, 11, 0.35)",
-        borderRadius: "4px",
+        border: "1px solid rgba(245, 158, 11, 0.34)",
+        borderRadius: "7px",
         cursor: "pointer",
         fontSize: "12px",
         fontWeight: "600",
-        transition: "all 0.18s",
+        transition: "all 0.16s ease",
         fontFamily: "inherit",
         display: "inline-flex",
         alignItems: "center",
-        gap: "4px",
-        marginRight: "auto",
+        gap: "6px",
+        whiteSpace: "nowrap",
       });
       syncBtn.addEventListener("mouseenter", () => {
         syncBtn.style.background = "linear-gradient(135deg, #ff7a00 0%, #ea580c 100%)";
         syncBtn.style.color = "#ffffff";
+        syncBtn.style.borderColor = "transparent";
       });
       syncBtn.addEventListener("mouseleave", () => {
         syncBtn.style.background = "linear-gradient(135deg, rgba(255, 122, 0, 0.16) 0%, rgba(234, 88, 12, 0.1) 100%)";
         syncBtn.style.color = s.warmGold || "#f59e0b";
+        syncBtn.style.borderColor = "rgba(245, 158, 11, 0.34)";
       });
       syncBtn.addEventListener("click", () => this.syncAllVocabularyToWeb(syncBtn));
       exportBar.appendChild(syncBtn);
 
-      const formats = [
-        { label: "JSON", fn: () => this.exportVocabularyAsJson() },
-        { label: "CSV", fn: () => this.exportVocabularyAsCsv() },
-        { label: "TXT", fn: () => this.exportVocabularyAsTxt() },
-        { label: "MD", fn: () => this.exportVocabularyAsMd() },
-      ];
+      const rightActions = document.createElement("div");
+      Object.assign(rightActions.style, {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "6px",
+        position: "relative",
+      });
 
+      const exportDropBtn = document.createElement("button");
+      exportDropBtn.innerHTML = `${ICON_SVG.download}<span>${this._t("export_btn")}</span>${ICON_SVG.chevronDown}`;
+      Object.assign(exportDropBtn.style, {
+        padding: "5px 10px",
+        height: "28px",
+        background: s.btnBg,
+        color: s.textSecondary,
+        border: `1px solid ${s.tabBorder}`,
+        borderRadius: "7px",
+        cursor: "pointer",
+        fontSize: "12px",
+        fontWeight: "600",
+        transition: "all 0.15s ease",
+        fontFamily: "inherit",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "5px",
+        whiteSpace: "nowrap",
+      });
+      exportDropBtn.addEventListener("mouseenter", () => {
+        exportDropBtn.style.background = s.bgHover;
+        exportDropBtn.style.color = s.primary;
+      });
+      exportDropBtn.addEventListener("mouseleave", () => {
+        exportDropBtn.style.background = s.btnBg;
+        exportDropBtn.style.color = s.textSecondary;
+      });
+
+      const exportMenu = document.createElement("div");
+      Object.assign(exportMenu.style, {
+        position: "absolute",
+        top: "33px",
+        right: "34px",
+        background: s.bgCard,
+        border: `1px solid ${s.tabBorder}`,
+        borderRadius: "9px",
+        boxShadow: "0 10px 28px rgba(0,0,0,0.28)",
+        display: "none",
+        flexDirection: "column",
+        padding: "4px",
+        minWidth: "136px",
+        zIndex: "2147483647",
+      });
+
+      const formats = [
+        { label: "Markdown (.md)", fn: () => this.exportVocabularyAsMd() },
+        { label: "CSV (.csv)", fn: () => this.exportVocabularyAsCsv() },
+        { label: "JSON (.json)", fn: () => this.exportVocabularyAsJson() },
+        { label: "Plain Text (.txt)", fn: () => this.exportVocabularyAsTxt() },
+      ];
       formats.forEach(({ label, fn }) => {
-        const btn = document.createElement("button");
-        btn.textContent = `Export ${label}`;
-        Object.assign(btn.style, {
-          padding: "5px 10px",
-          background: s.btnBg,
-          color: s.textZh,
+        const opt = document.createElement("button");
+        opt.textContent = label;
+        Object.assign(opt.style, {
+          background: "transparent",
           border: "none",
-          borderRadius: "4px",
-          cursor: "pointer",
+          borderRadius: "6px",
+          color: s.textSecondary,
+          padding: "6px 10px",
           fontSize: "12px",
           fontWeight: "500",
-          transition: "all 0.15s",
+          textAlign: "left",
+          cursor: "pointer",
           fontFamily: "inherit",
+          transition: "all 0.14s ease",
+          whiteSpace: "nowrap",
         });
-        btn.addEventListener("mouseenter", () => { btn.style.background = s.bgHover; });
-        btn.addEventListener("mouseleave", () => { btn.style.background = s.btnBg; });
-        btn.addEventListener("click", fn);
-        exportBar.appendChild(btn);
+        opt.addEventListener("mouseenter", () => {
+          opt.style.background = s.bgHover;
+          opt.style.color = s.primary;
+        });
+        opt.addEventListener("mouseleave", () => {
+          opt.style.background = "transparent";
+          opt.style.color = s.textSecondary;
+        });
+        opt.addEventListener("click", (e) => {
+          e.stopPropagation();
+          exportMenu.style.display = "none";
+          fn();
+        });
+        exportMenu.appendChild(opt);
       });
+
+      exportDropBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        exportMenu.style.display = exportMenu.style.display === "flex" ? "none" : "flex";
+      });
+      if (this._onExportDocClick) {
+        document.removeEventListener("click", this._onExportDocClick);
+      }
+      this._onExportDocClick = () => {
+        exportMenu.style.display = "none";
+      };
+      document.addEventListener("click", this._onExportDocClick);
+
+      const clearBtn = document.createElement("button");
+      clearBtn.innerHTML = ICON_SVG.trash;
+      clearBtn.title = "Clear all vocabulary";
+      Object.assign(clearBtn.style, {
+        width: "28px",
+        height: "28px",
+        background: "transparent",
+        color: s.textMuted,
+        border: `1px solid ${s.tabBorder}`,
+        borderRadius: "7px",
+        cursor: "pointer",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        transition: "all 0.15s ease",
+      });
+      clearBtn.addEventListener("mouseenter", () => {
+        clearBtn.style.color = "#ef4444";
+        clearBtn.style.borderColor = "rgba(239, 68, 68, 0.35)";
+        clearBtn.style.background = "rgba(239, 68, 68, 0.08)";
+      });
+      clearBtn.addEventListener("mouseleave", () => {
+        clearBtn.style.color = s.textMuted;
+        clearBtn.style.borderColor = s.tabBorder;
+        clearBtn.style.background = "transparent";
+      });
+      clearBtn.addEventListener("click", () => {
+        if (confirm(this._t("clear_vocab_confirm"))) {
+          this.vocabulary = [];
+          this._expandedWords.clear();
+          this._renderVocabulary();
+        }
+      });
+
+      rightActions.appendChild(exportDropBtn);
+      rightActions.appendChild(exportMenu);
+      rightActions.appendChild(clearBtn);
+      exportBar.appendChild(rightActions);
     }
 
     // 词汇列表
@@ -339,7 +503,7 @@ export class YouTubeSubtitleList {
       overflowY: "auto",
       overflowX: "hidden",
       flex: "1",
-      padding: "0 12px",
+      padding: "10px 12px",
       minHeight: "0",
     });
 
@@ -347,8 +511,7 @@ export class YouTubeSubtitleList {
     Object.assign(vocabList.style, {
       display: "flex",
       flexDirection: "column",
-      gap: "2px",
-      padding: "8px 0",
+      gap: "6px",
     });
 
     if (this.vocabulary.length === 0) {
@@ -370,69 +533,100 @@ export class YouTubeSubtitleList {
         color: s.textSecondary,
         marginBottom: "8px",
       });
-      titleDiv.textContent = "Your word garden is empty";
+      titleDiv.textContent = this._t("word_garden_title");
       const msgDiv = document.createElement("div");
       Object.assign(msgDiv.style, { fontSize: "12px", lineHeight: "1.7" });
-      msgDiv.textContent = "Hover over any word in the subtitles — a quiet click plants it here, ready to bloom later.";
+      msgDiv.textContent = this._t("word_garden_desc");
       empty.appendChild(emojiDiv);
       empty.appendChild(titleDiv);
       empty.appendChild(msgDiv);
       vocabList.appendChild(empty);
     }
 
-    this.vocabulary.forEach((item) => {
+    this.vocabulary.forEach((item, index) => {
+      const wordKey = (item.word || "").toLowerCase();
+      const isExpanded = this._expandedWords.has(wordKey);
+      const seqLabel = String(index + 1).padStart(2, "0");
+
       const card = document.createElement("div");
       Object.assign(card.style, {
-        padding: "12px 14px",
-        borderBottom: `1px solid ${s.divider}`,
-        transition: "background 0.15s",
+        padding: isExpanded ? "10px 12px 12px" : "8px 12px",
+        background: s.bgCard,
+        border: `1px solid ${isExpanded ? "rgba(245, 158, 11, 0.32)" : s.divider}`,
+        borderRadius: "10px",
+        transition: "border-color 0.16s ease, background 0.16s ease",
+        fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif",
       });
-      card.addEventListener("mouseenter", () => { card.style.background = s.bgHover; });
-      card.addEventListener("mouseleave", () => { card.style.background = "transparent"; });
+      card.addEventListener("mouseenter", () => {
+        if (!isExpanded) card.style.borderColor = "rgba(245, 158, 11, 0.35)";
+      });
+      card.addEventListener("mouseleave", () => {
+        if (!isExpanded) card.style.borderColor = s.divider;
+      });
 
-      // 单词行
+      // 单词标题行（点击整行展开/折叠详情）
       const wordLine = document.createElement("div");
       Object.assign(wordLine.style, {
         display: "flex",
         alignItems: "center",
-        gap: "8px",
-        marginBottom: "6px",
-        flexWrap: "wrap",
+        gap: "7px",
+        cursor: "pointer",
+        userSelect: "none",
+        minWidth: "0",
       });
+
+      // 序号徽章 01 / 02 / 03
+      const seqEl = document.createElement("span");
+      seqEl.textContent = seqLabel;
+      Object.assign(seqEl.style, {
+        fontSize: "10.5px",
+        fontWeight: "700",
+        fontFamily: "'SF Mono', 'Menlo', ui-monospace, monospace",
+        fontVariantNumeric: "tabular-nums",
+        color: isExpanded ? s.primary : s.textMuted,
+        background: isExpanded ? "rgba(245, 158, 11, 0.14)" : s.btnBg,
+        borderRadius: "5px",
+        minWidth: "22px",
+        textAlign: "center",
+        padding: "2px 4px",
+        flexShrink: "0",
+      });
+      wordLine.appendChild(seqEl);
 
       const wordEl = document.createElement("span");
       wordEl.textContent = item.word;
       Object.assign(wordEl.style, {
-        fontWeight: "600",
-        fontSize: "16px",
+        fontWeight: "700",
+        fontSize: "14.5px",
+        letterSpacing: "-0.2px",
         color: s.textEn,
+        flexShrink: "0",
       });
-
       wordLine.appendChild(wordEl);
 
       const speakBtn = document.createElement("button");
-      speakBtn.textContent = "🔊";
-      speakBtn.title = "Pronounce word (点击发音)";
+      speakBtn.innerHTML = ICON_SVG.speaker;
+      speakBtn.title = "Pronounce word";
       Object.assign(speakBtn.style, {
-        background: "none",
-        border: "none",
+        background: "rgba(245, 158, 11, 0.12)",
+        border: "1px solid rgba(245, 158, 11, 0.22)",
         cursor: "pointer",
-        fontSize: "14px",
-        padding: "2px 4px",
+        width: "22px",
+        height: "22px",
         color: s.primary || "#f59e0b",
-        borderRadius: "4px",
-        transition: "transform 0.15s, background 0.15s",
+        borderRadius: "6px",
+        transition: "all 0.15s ease",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
+        padding: "0",
+        flexShrink: "0",
       });
       speakBtn.addEventListener("mouseenter", () => {
-        speakBtn.style.transform = "scale(1.18)";
-        speakBtn.style.background = s.primarySubtle || "rgba(245, 158, 11, 0.12)";
+        speakBtn.style.background = "rgba(245, 158, 11, 0.24)";
       });
       speakBtn.addEventListener("mouseleave", () => {
-        speakBtn.style.transform = "scale(1)";
-        speakBtn.style.background = "none";
+        speakBtn.style.background = "rgba(245, 158, 11, 0.12)";
       });
       speakBtn.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -440,107 +634,193 @@ export class YouTubeSubtitleList {
       });
       wordLine.appendChild(speakBtn);
 
-      if (item.phonetic) {
-        const phoneticEl = document.createElement("span");
-        const clean = item.phonetic.replace(/US\s*/g, '').replace(/[\[\]]/g, '');
-        phoneticEl.textContent = `[${clean}]`;
-        phoneticEl.title = "Click to pronounce (点击发音)";
-        phoneticEl.style.cursor = "pointer";
-        Object.assign(phoneticEl.style, {
-          color: s.textTime,
-          fontStyle: "italic",
-          fontSize: "13px",
-          transition: "color 0.15s",
+      // 折叠态单行简短释义预览
+      if (!isExpanded && item.definition) {
+        const previewEl = document.createElement("span");
+        previewEl.textContent = item.definition;
+        Object.assign(previewEl.style, {
+          color: s.textMuted,
+          fontSize: "12px",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          flex: "1",
+          minWidth: "0",
         });
-        phoneticEl.addEventListener("mouseenter", () => { phoneticEl.style.color = s.primary; });
-        phoneticEl.addEventListener("mouseleave", () => { phoneticEl.style.color = s.textTime; });
-        phoneticEl.addEventListener("click", () => speakWord(item.word));
-        wordLine.appendChild(phoneticEl);
+        wordLine.appendChild(previewEl);
+      } else {
+        const spacer = document.createElement("span");
+        spacer.style.flex = "1";
+        wordLine.appendChild(spacer);
       }
 
-      if (item.timestamp) {
-        const tsBtn = document.createElement("button");
-        tsBtn.textContent = this.millisToMinutesAndSeconds(item.timestamp);
-        Object.assign(tsBtn.style, {
-          color: s.primary,
-          background: "rgba(79, 142, 247, 0.1)",
-          border: "none",
-          padding: "2px 6px",
-          fontSize: "11px",
-          cursor: "pointer",
-          borderRadius: "3px",
-          fontFamily: "monospace",
-        });
-        tsBtn.addEventListener("click", () => {
-          if (this.videoEl) {
-            this.videoEl.currentTime = item.timestamp / 1000;
-            if (this.videoEl.paused) this.videoEl.play();
-          }
-        });
-        wordLine.appendChild(tsBtn);
-      }
+      // 折叠/展开箭头
+      const chevronEl = document.createElement("span");
+      chevronEl.innerHTML = ICON_SVG.chevronDown;
+      Object.assign(chevronEl.style, {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        color: s.textMuted,
+        transform: isExpanded ? "rotate(180deg)" : "rotate(0deg)",
+        transition: "transform 0.18s ease, color 0.15s ease",
+        flexShrink: "0",
+      });
+      wordLine.appendChild(chevronEl);
+
       // 删除按钮
       const deleteBtn = document.createElement("button");
-      deleteBtn.textContent = "×";
+      deleteBtn.innerHTML = ICON_SVG.close;
       deleteBtn.title = "Remove from vocabulary";
       Object.assign(deleteBtn.style, {
-        marginLeft: "auto",
         background: "none",
         border: "none",
-        color: s.textTime || "#888",
+        color: s.textMuted,
         cursor: "pointer",
-        fontSize: "18px",
-        padding: "0 4px",
-        lineHeight: "1",
+        width: "22px",
+        height: "22px",
+        borderRadius: "6px",
+        padding: "0",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        transition: "color 0.15s",
+        transition: "all 0.15s ease",
+        flexShrink: "0",
       });
-      deleteBtn.addEventListener("mouseenter", () => { deleteBtn.style.color = "#ff4444"; });
-      deleteBtn.addEventListener("mouseleave", () => { deleteBtn.style.color = s.textTime || "#888"; });
+      deleteBtn.addEventListener("mouseenter", () => {
+        deleteBtn.style.color = "#ef4444";
+        deleteBtn.style.background = "rgba(239, 68, 68, 0.1)";
+      });
+      deleteBtn.addEventListener("mouseleave", () => {
+        deleteBtn.style.color = s.textMuted;
+        deleteBtn.style.background = "none";
+      });
       deleteBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         this.removeWord(item.word);
       });
       wordLine.appendChild(deleteBtn);
 
+      wordLine.addEventListener("click", () => {
+        if (this._expandedWords.has(wordKey)) {
+          this._expandedWords.delete(wordKey);
+        } else {
+          this._expandedWords.add(wordKey);
+        }
+        this._renderVocabulary();
+      });
+
       card.appendChild(wordLine);
 
-      if (item.definition) {
-        const defEl = document.createElement("div");
-        defEl.textContent = item.definition;
-        Object.assign(defEl.style, {
-          color: s.textZh,
-          fontSize: "14px",
-          lineHeight: "1.5",
-          marginBottom: "6px",
+      // 详情内容（默认折叠，展开后显示音标、跳转时间戳、完整释义与双语例句）
+      if (isExpanded) {
+        const metaLine = document.createElement("div");
+        Object.assign(metaLine.style, {
+          display: "flex",
+          alignItems: "center",
+          gap: "7px",
+          marginTop: "8px",
+          marginBottom: "7px",
+          flexWrap: "wrap",
         });
-        card.appendChild(defEl);
-      }
 
-      if (item.examples && item.examples.length > 0) {
-        const exWrap = document.createElement("div");
-        Object.assign(exWrap.style, {
-          fontSize: "12px",
-          lineHeight: "1.5",
-          paddingLeft: "8px",
-          borderLeft: `2px solid ${s.primaryBorder}`,
-        });
-        item.examples.slice(0, 2).forEach((ex) => {
-          const exDiv = document.createElement("div");
-          Object.assign(exDiv.style, { marginBottom: "4px" });
-          const eng = document.createElement("div");
-          eng.textContent = ex.eng;
-          Object.assign(eng.style, { color: s.textSecondary });
-          const chs = document.createElement("div");
-          chs.textContent = ex.chs;
-          Object.assign(chs.style, { color: s.textMuted, fontStyle: "italic" });
-          exDiv.appendChild(eng);
-          exDiv.appendChild(chs);
-          exWrap.appendChild(exDiv);
-        });
-        card.appendChild(exWrap);
+        if (item.phonetic) {
+          const phoneticEl = document.createElement("span");
+          const clean = item.phonetic.replace(/^(US|UK|美|英)\s*/i, "").replace(/[\[\]/]/g, "").trim();
+          if (clean) {
+            phoneticEl.textContent = `/${clean}/`;
+            phoneticEl.title = "Click to pronounce";
+            Object.assign(phoneticEl.style, {
+              color: s.textSecondary,
+              background: s.btnBg,
+              padding: "1px 7px",
+              borderRadius: "999px",
+              fontStyle: "normal",
+              fontFamily: "'SF Mono', 'Menlo', ui-monospace, monospace",
+              fontSize: "11.5px",
+              cursor: "pointer",
+              transition: "color 0.15s",
+            });
+            phoneticEl.addEventListener("mouseenter", () => { phoneticEl.style.color = s.primary; });
+            phoneticEl.addEventListener("mouseleave", () => { phoneticEl.style.color = s.textSecondary; });
+            phoneticEl.addEventListener("click", () => speakWord(item.word));
+            metaLine.appendChild(phoneticEl);
+          }
+        }
+
+        if (item.timestamp) {
+          const tsBtn = document.createElement("button");
+          tsBtn.textContent = `▶ ${this.millisToMinutesAndSeconds(item.timestamp)}`;
+          tsBtn.title = "Jump to timestamp";
+          Object.assign(tsBtn.style, {
+            color: s.primary,
+            background: "rgba(245, 158, 11, 0.12)",
+            border: "1px solid rgba(245, 158, 11, 0.22)",
+            padding: "2px 7px",
+            fontSize: "11px",
+            fontWeight: "600",
+            cursor: "pointer",
+            borderRadius: "999px",
+            fontFamily: "'SF Mono', 'Menlo', ui-monospace, monospace",
+            transition: "all 0.15s ease",
+          });
+          tsBtn.addEventListener("mouseenter", () => {
+            tsBtn.style.background = "rgba(245, 158, 11, 0.24)";
+          });
+          tsBtn.addEventListener("mouseleave", () => {
+            tsBtn.style.background = "rgba(245, 158, 11, 0.12)";
+          });
+          tsBtn.addEventListener("click", () => {
+            if (this.videoEl) {
+              this.videoEl.currentTime = item.timestamp / 1000;
+              if (this.videoEl.paused) this.videoEl.play();
+            }
+          });
+          metaLine.appendChild(tsBtn);
+        }
+
+        if (metaLine.childNodes.length > 0) {
+          card.appendChild(metaLine);
+        }
+
+        if (item.definition) {
+          const defEl = document.createElement("div");
+          defEl.textContent = item.definition;
+          Object.assign(defEl.style, {
+            color: s.textZh,
+            fontSize: "13px",
+            lineHeight: "1.55",
+            marginTop: metaLine.childNodes.length > 0 ? "0" : "8px",
+            marginBottom: "8px",
+          });
+          card.appendChild(defEl);
+        }
+
+        if (item.examples && item.examples.length > 0) {
+          const exWrap = document.createElement("div");
+          Object.assign(exWrap.style, {
+            fontSize: "12.5px",
+            lineHeight: "1.5",
+            padding: "6px 10px",
+            borderLeft: `2px solid ${s.primaryBorder}`,
+            background: s.bgHover,
+            borderRadius: "0 7px 7px 0",
+          });
+          item.examples.slice(0, 2).forEach((ex, idx) => {
+            const exDiv = document.createElement("div");
+            Object.assign(exDiv.style, { marginBottom: idx === 0 && item.examples.length > 1 ? "6px" : "0" });
+            const eng = document.createElement("div");
+            eng.textContent = ex.eng || ex.text || "";
+            Object.assign(eng.style, { color: s.textEn, fontSize: "12.5px", fontWeight: "500" });
+            const chs = document.createElement("div");
+            chs.textContent = ex.chs || ex.trans || ex.translation || "";
+            Object.assign(chs.style, { color: s.textMuted, fontSize: "11.5px", marginTop: "2px", fontStyle: "normal" });
+            exDiv.appendChild(eng);
+            if (chs.textContent) exDiv.appendChild(chs);
+            exWrap.appendChild(exDiv);
+          });
+          card.appendChild(exWrap);
+        }
       }
 
       vocabList.appendChild(card);
@@ -571,9 +851,9 @@ export class YouTubeSubtitleList {
       });
       const config = syncResult.theboringenglish_sync_config;
       if (!config || !config.isConnected || !config.token) {
-        alert("请先点击扩展图标，在‘联动’标签页中登录并连接你的 TheBoringEnglish 账户！");
+        alert(this._t("connect_account_first"));
         btn.disabled = false;
-        btn.textContent = "☁️ Sync to Web";
+        btn.innerHTML = `${ICON_SVG.cloudUpload}<span>${this._t("sync_words")}</span>`;
         return;
       }
 
@@ -585,7 +865,7 @@ export class YouTubeSubtitleList {
         btn.textContent = `Syncing (${i + 1}/${total})...`;
         const formattedExamples = (item.examples || []).map((ex) => ({
           text: ex.eng || ex.text || "",
-          translation: ex.chs || ex.translation || "",
+          translation: ex.chs || ex.trans || ex.translation || "",
         }));
 
         try {
@@ -605,14 +885,14 @@ export class YouTubeSubtitleList {
       btn.textContent = `✅ Synced ${successCount}/${total}`;
       setTimeout(() => {
         btn.disabled = false;
-        btn.textContent = "☁️ Sync to Web";
+        btn.innerHTML = `${ICON_SVG.cloudUpload}<span>${this._t("sync_words")}</span>`;
       }, 3000);
     } catch (err) {
       logger.error("Sync all vocabulary error:", err);
       btn.textContent = "❌ Sync failed";
       setTimeout(() => {
         btn.disabled = false;
-        btn.textContent = "☁️ Sync to Web";
+        btn.innerHTML = `${ICON_SVG.cloudUpload}<span>${this._t("sync_words")}</span>`;
       }, 2500);
     }
   }
@@ -653,8 +933,8 @@ export class YouTubeSubtitleList {
       const clean = item.phonetic ? item.phonetic.replace(/US\s*/g, '').replace(/[\[\]]/g, '') : "";
       const ph = clean ? `[${clean}]` : "";
       let e1 = "", t1 = "", e2 = "", t2 = "";
-      if (item.examples?.[0]) { e1 = item.examples[0].eng || ""; t1 = item.examples[0].chs || ""; }
-      if (item.examples?.[1]) { e2 = item.examples[1].eng || ""; t2 = item.examples[1].chs || ""; }
+      if (item.examples?.[0]) { e1 = item.examples[0].eng || item.examples[0].text || ""; t1 = item.examples[0].chs || item.examples[0].trans || item.examples[0].translation || ""; }
+      if (item.examples?.[1]) { e2 = item.examples[1].eng || item.examples[1].text || ""; t2 = item.examples[1].chs || item.examples[1].trans || item.examples[1].translation || ""; }
       let link = "";
       if (item.timestamp && videoId) {
         link = `https://www.youtube.com/watch?v=${videoId}&t=${Math.floor(item.timestamp / 1000)}s`;
@@ -690,8 +970,9 @@ export class YouTubeSubtitleList {
       if (item.examples?.length > 0) {
         lines.push("   Examples:");
         item.examples.slice(0, 2).forEach((ex, j) => {
-          lines.push(`   ${j + 1}. ${ex.eng}`);
-          if (ex.chs) lines.push(`      ${ex.chs}`);
+          lines.push(`   ${j + 1}. ${ex.eng || ex.text || ""}`);
+          const transText = ex.chs || ex.trans || ex.translation || "";
+          if (transText) lines.push(`      ${transText}`);
         });
       }
       if (item.timestamp && videoId) {
@@ -722,8 +1003,9 @@ export class YouTubeSubtitleList {
       if (item.examples?.length > 0) {
         lines.push("   *Examples:*");
         item.examples.slice(0, 2).forEach((ex, j) => {
-          lines.push(`   ${j + 1}. ${ex.eng}`);
-          if (ex.chs) lines.push(`      ${ex.chs}`);
+          lines.push(`   ${j + 1}. ${ex.eng || ex.text || ""}`);
+          const transText = ex.chs || ex.trans || ex.translation || "";
+          if (transText) lines.push(`      ${transText}`);
         });
       }
       if (item.timestamp && videoId) {
@@ -807,11 +1089,11 @@ export class YouTubeSubtitleList {
         li.className = "theboringenglish-youtube-item";
         Object.assign(li.style, {
           cursor: "pointer",
-          padding: "12px 16px",
+          padding: "7px 10px",
           transition: "all 0.1s ease",
           display: "flex",
           alignItems: "flex-start",
-          gap: "0",
+          gap: "4px",
           borderLeft: "2px solid transparent",
           borderBottom: `1px solid ${s.divider}`,
         });
@@ -826,12 +1108,12 @@ export class YouTubeSubtitleList {
         timeSpan.textContent = this.millisToMinutesAndSeconds(sub.start);
         Object.assign(timeSpan.style, {
           color: s.textTime,
-          fontSize: "12px",
+          fontSize: "11px",
           fontFamily: "'SF Mono', 'Fira Code', monospace",
           flexShrink: "0",
-          width: "42px",
-          lineHeight: "24px",
-          marginTop: "1px",
+          width: "36px",
+          lineHeight: "19px",
+          marginTop: "0",
         });
 
         // 文本容器
@@ -844,8 +1126,8 @@ export class YouTubeSubtitleList {
         this._appendWordsWithSpans(textSpan, sub.text || "", useVocab);
         Object.assign(textSpan.style, {
           color: s.textEn,
-          fontSize: "16.5px",
-          lineHeight: "1.5",
+          fontSize: "13.5px",
+          lineHeight: "1.38",
           fontWeight: "500",
           wordBreak: "break-word",
         });
@@ -861,9 +1143,9 @@ export class YouTubeSubtitleList {
         }
         Object.assign(translationEl.style, {
           color: s.textZh,
-          fontSize: "15px",
-          lineHeight: "1.5",
-          marginTop: "5px",
+          fontSize: "12px",
+          lineHeight: "1.38",
+          marginTop: "2px",
           fontWeight: "400",
           wordBreak: "break-word",
         });
@@ -896,11 +1178,11 @@ export class YouTubeSubtitleList {
         li.className = "theboringenglish-youtube-item";
         Object.assign(li.style, {
           cursor: "pointer",
-          padding: "12px 16px",
+          padding: "7px 10px",
           transition: "all 0.1s ease",
           display: "flex",
           alignItems: "flex-start",
-          gap: "0",
+          gap: "4px",
           borderLeft: "2px solid transparent",
           borderBottom: `1px solid ${s.divider}`,
         });
@@ -915,12 +1197,12 @@ export class YouTubeSubtitleList {
         timeSpan.textContent = this.millisToMinutesAndSeconds(tStartMs);
         Object.assign(timeSpan.style, {
           color: s.textTime,
-          fontSize: "12px",
+          fontSize: "11px",
           fontFamily: "'SF Mono', 'Fira Code', monospace",
           flexShrink: "0",
-          width: "42px",
-          lineHeight: "24px",
-          marginTop: "1px",
+          width: "36px",
+          lineHeight: "19px",
+          marginTop: "0",
         });
 
         // 文本容器
@@ -933,8 +1215,8 @@ export class YouTubeSubtitleList {
         this._appendWordsWithSpans(textSpan, originalText, []);
         Object.assign(textSpan.style, {
           color: s.textEn,
-          fontSize: "16.5px",
-          lineHeight: "1.5",
+          fontSize: "13.5px",
+          lineHeight: "1.38",
           fontWeight: "500",
           wordBreak: "break-word",
         });
@@ -944,9 +1226,9 @@ export class YouTubeSubtitleList {
         translationEl.style.display = "none";
         Object.assign(translationEl.style, {
           color: s.textZh,
-          fontSize: "15px",
-          lineHeight: "1.5",
-          marginTop: "5px",
+          fontSize: "12px",
+          lineHeight: "1.38",
+          marginTop: "2px",
           fontWeight: "400",
           wordBreak: "break-word",
         });
@@ -1097,54 +1379,64 @@ export class YouTubeSubtitleList {
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
-      padding: "6px 12px",
-      background: "linear-gradient(90deg, #4f46e5, #7c3aed)",
-      color: "#ffffff",
+      padding: "9px 14px",
+      background: "var(--theboringenglish-bg-card)",
+      color: "var(--theboringenglish-text-en)",
       textDecoration: "none",
-      fontSize: "11px",
-      fontWeight: "500",
-      letterSpacing: "0.1px",
+      fontSize: "12px",
+      fontWeight: "600",
+      letterSpacing: "-0.1px",
       cursor: "pointer",
       textAlign: "left",
-      transition: "filter 0.2s",
+      transition: "background 0.16s ease",
       flexShrink: "0",
-      borderBottom: `1px solid rgba(255, 255, 255, 0.1)`,
-      fontFamily: "'Inter', -apple-system, sans-serif",
+      borderBottom: `1px solid ${s.divider}`,
+      fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif",
+      gap: "8px",
     });
 
     const bannerLeft = document.createElement("span");
-    bannerLeft.textContent = "✦ TBE";
     Object.assign(bannerLeft.style, {
-      fontWeight: "700",
-      fontSize: "11px",
-      letterSpacing: "0.3px",
-      color: "#ffffff",
+      display: "inline-flex",
+      alignItems: "center",
+      gap: "7px",
       flexShrink: "0",
     });
+    bannerLeft.appendChild(createBrandMarkSVG({ size: 20 }));
+    const brandName = document.createElement("span");
+    brandName.textContent = "TheBoringEnglish";
+    Object.assign(brandName.style, {
+      fontWeight: "700",
+      fontSize: "12.5px",
+      letterSpacing: "-0.2px",
+      color: "var(--theboringenglish-text-en)",
+    });
+    bannerLeft.appendChild(brandName);
 
     const bannerCenter = document.createElement("span");
-    bannerCenter.textContent = "Read deeply. Think clearly. Speak confidently.";
+    bannerCenter.textContent = this._t("sidebar_tagline");
     Object.assign(bannerCenter.style, {
       flex: "1",
-      textAlign: "center",
-      fontSize: "10px",
-      color: "rgba(255, 255, 255, 0.9)",
-      opacity: "0.85",
-      padding: "0 6px",
+      fontSize: "11px",
+      fontWeight: "500",
+      color: "var(--theboringenglish-text-muted)",
       whiteSpace: "nowrap",
       overflow: "hidden",
-      textOverflow: "ellipsis"
+      textOverflow: "ellipsis",
     });
 
     const bannerRight = document.createElement("span");
-    bannerRight.textContent = "Open →";
+    bannerRight.textContent = "Web ↗";
     Object.assign(bannerRight.style, {
-      fontSize: "10px",
-      fontWeight: "700",
-      color: "#ffffff",
+      fontSize: "11px",
+      fontWeight: "600",
+      color: "var(--theboringenglish-text-secondary)",
+      background: "var(--theboringenglish-btn-bg)",
+      border: `1px solid ${s.tabBorder}`,
+      padding: "2px 9px",
+      borderRadius: "999px",
       flexShrink: "0",
-      opacity: "0.8",
-      transition: "opacity 0.2s, transform 0.2s",
+      transition: "all 0.16s ease",
     });
 
     promoBanner.appendChild(bannerLeft);
@@ -1152,14 +1444,12 @@ export class YouTubeSubtitleList {
     promoBanner.appendChild(bannerRight);
 
     promoBanner.addEventListener("mouseenter", () => {
-      promoBanner.style.filter = "brightness(1.06)";
-      bannerRight.style.opacity = "1";
-      bannerRight.style.transform = "translateX(2px)";
+      bannerRight.style.color = "var(--theboringenglish-primary)";
+      bannerRight.style.borderColor = "rgba(245, 158, 11, 0.4)";
     });
     promoBanner.addEventListener("mouseleave", () => {
-      promoBanner.style.filter = "brightness(1)";
-      bannerRight.style.opacity = "0.8";
-      bannerRight.style.transform = "translateX(0)";
+      bannerRight.style.color = "var(--theboringenglish-text-secondary)";
+      bannerRight.style.borderColor = s.tabBorder;
     });
 
     this.container.appendChild(promoBanner);
@@ -1173,16 +1463,18 @@ export class YouTubeSubtitleList {
       borderBottom: `1px solid ${s.tabBorder}`,
       background: "var(--theboringenglish-bg-card)",
       flexShrink: "0",
-      paddingRight: "6px",
-      paddingLeft: "2px",
-      height: "36px"
+      paddingRight: "8px",
+      paddingLeft: "4px",
+      height: "40px"
     });
 
     const tabButtons = document.createElement("div");
     Object.assign(tabButtons.style, { display: "flex", height: "100%" });
 
-    const subtitleTab = this._createTab("Subtitles", "subtitles");
-    const vocabularyTab = this._createTab("Vocabulary", "vocabulary");
+    const subtitleTab = this._createTab(this._t("subtitles_tab"), "subtitles");
+    const vocabularyTab = this._createTab(this._t("vocabulary_tab"), "vocabulary");
+    this._vocabTabBtn = vocabularyTab;
+    this._updateVocabTabBadge();
 
     tabButtons.appendChild(subtitleTab);
     tabButtons.appendChild(vocabularyTab);
@@ -1215,89 +1507,72 @@ export class YouTubeSubtitleList {
       height: "100%"
     });
 
-    // 主题切换按钮
+    // 主题切换按钮（线性 SVG）
     const themeToggle = document.createElement("button");
     themeToggle.id = "theboringenglish-theme-toggle";
-    themeToggle.textContent = this._theme === 'dark' ? '🌙' : '☀️';
+    themeToggle.title = "Toggle light / dark theme";
+    themeToggle.innerHTML = this._theme === 'dark' ? ICON_SVG.moon : ICON_SVG.sun;
     Object.assign(themeToggle.style, {
       background: "transparent",
-      border: "none",
+      border: `1px solid transparent`,
+      color: "var(--theboringenglish-text-secondary)",
       cursor: "pointer",
-      fontSize: "14px",
-      width: "26px",
-      height: "26px",
+      width: "28px",
+      height: "28px",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      borderRadius: "6px",
-      transition: "all 0.18s ease",
+      borderRadius: "7px",
+      transition: "all 0.16s ease",
       padding: "0",
       margin: "0",
     });
 
     themeToggle.addEventListener('mouseenter', () => {
       themeToggle.style.backgroundColor = s.bgHover;
-      themeToggle.style.transform = "scale(1.08)";
+      themeToggle.style.color = "var(--theboringenglish-primary)";
     });
     themeToggle.addEventListener('mouseleave', () => {
       themeToggle.style.backgroundColor = "transparent";
-      themeToggle.style.transform = "scale(1)";
+      themeToggle.style.color = "var(--theboringenglish-text-secondary)";
     });
 
     themeToggle.addEventListener('click', () => {
       this._theme = this._theme === 'dark' ? 'light' : 'dark';
       this.container.setAttribute('data-theme', this._theme);
-      themeToggle.textContent = this._theme === 'dark' ? '🌙' : '☀️';
+      themeToggle.innerHTML = this._theme === 'dark' ? ICON_SVG.moon : ICON_SVG.sun;
     });
 
-    // 一键同步按钮
+    // 一键导入精读按钮（与词汇同步清晰区分）
     const importBtn = document.createElement("button");
     importBtn.id = "theboringenglish-import-btn";
-    importBtn.title = "Sync subtitles & vocabulary to theboringenglish.com";
-
-    const IMPORT_SHORT_LABELS = {
-      zh: "同步至 theboringenglish.com",
-      zh_TW: "同步至 theboringenglish.com",
-      ja: "theboringenglish.com に同期",
-      ko: "theboringenglish.com에 동기화",
-      fr: "Sync to theboringenglish.com",
-      de: "Sync to theboringenglish.com",
-      es: "Sync to theboringenglish.com",
-      pt: "Sync to theboringenglish.com",
-      it: "Sync to theboringenglish.com",
-      ru: "Sync to theboringenglish.com",
-      vi: "Sync to theboringenglish.com",
-    };
-    
-    chrome.storage.local.get(["setting"], (result) => {
-      const lang = result?.setting?.uiLang || "en";
-      importBtn.textContent = IMPORT_SHORT_LABELS[lang] || "Sync to theboringenglish.com";
-    });
-    importBtn.textContent = "Sync to theboringenglish.com"; // 默认
+    importBtn.title = "Import video transcript to TheBoringEnglish for deep reading";
+    importBtn.innerHTML = `${ICON_SVG.bookOpen}<span>${this._t("import_btn")}</span>`;
 
     Object.assign(importBtn.style, {
-      background: "linear-gradient(135deg, #6366f1, #4f46e5)",
+      background: "linear-gradient(135deg, #ff7a00 0%, #ea580c 100%)",
       color: "#ffffff",
       border: "none",
       cursor: "pointer",
-      fontSize: "11px",
+      fontSize: "11.5px",
       fontWeight: "600",
-      padding: "4px 10px",
-      borderRadius: "6px",
-      transition: "all 0.18s ease",
+      padding: "0 10px",
+      borderRadius: "7px",
+      transition: "all 0.16s ease",
       fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif",
       flexShrink: "0",
       whiteSpace: "nowrap",
-      height: "26px",
-      display: "flex",
+      height: "28px",
+      display: "inline-flex",
       alignItems: "center",
       justifyContent: "center",
-      boxShadow: "0 2px 4px rgba(99, 102, 241, 0.15)"
+      gap: "5px",
+      boxShadow: "0 2px 6px rgba(234, 88, 12, 0.28)"
     });
     importBtn.addEventListener("mouseenter", () => {
       importBtn.style.filter = "brightness(1.08)";
       importBtn.style.transform = "translateY(-0.5px)";
-      importBtn.style.boxShadow = "0 3px 6px rgba(99, 102, 241, 0.25)";
+      importBtn.style.boxShadow = "0 4px 10px rgba(234, 88, 12, 0.38)";
     });
     importBtn.addEventListener("mouseleave", () => {
       importBtn.style.filter = "brightness(1)";
@@ -1448,15 +1723,15 @@ export class YouTubeSubtitleList {
     };
 
     // 动态在加载配置后，渲染多语言字幕下载项，与插件语言完全同步
-    chrome.storage.local.get(["setting"], (result) => {
-      const uiLang = result?.setting?.uiLang || "en";
-      const toLang = result?.setting?.subtitleSetting?.toLang || result?.setting?.toLang || "zh-CN";
+    getSettingWithDefault().then((setting) => {
+      const uiLang = setting?.uiLang || this.provider?.setting?.uiLang || "en";
+      const toLang = setting?.subtitleSetting?.toLang || this.provider?.setting?.toLang || "zh-CN";
       
       // 更新一键同步文本
-      importBtn.textContent = IMPORT_SHORT_LABELS[uiLang] || "Sync to theboringenglish.com";
+      importBtn.textContent = IMPORT_SHORT_LABELS[uiLang] || "Sync to TBE";
       
       // 清空并重新构建多语言菜单
-      dropMenu.innerHTML = "";
+      dropMenu.replaceChildren();
       
       const labelOriginSrt = getLangLabel(uiLang, toLang, 'origin', 'srt');
       const labelOriginTxt = getLangLabel(uiLang, toLang, 'origin', 'txt');
@@ -1469,7 +1744,7 @@ export class YouTubeSubtitleList {
       dropMenu.appendChild(createMenuItem(labelTransSrt, () => this.provider.downloadCustomSubtitle("translation", "srt")));
       dropMenu.appendChild(createMenuItem(labelTransTxt, () => this.provider.downloadCustomSubtitle("translation", "txt")));
       dropMenu.appendChild(createMenuItem(labelBilingual, () => this.provider.downloadCustomSubtitle("bilingual", "srt")));
-    });
+    }).catch(() => {});
 
     // 为了让绝对定位菜单在 tabHeader 内部有正确的锚点，我们需要让 downloadBtnContainer 包裹 downloadBtn
     const downloadContainer = document.createElement("div");
@@ -1487,10 +1762,14 @@ export class YouTubeSubtitleList {
       dropMenu.style.display = show ? "none" : "flex";
     });
 
-    // 点击其他地方收起菜单
-    document.addEventListener("click", () => {
+    // 点击其他地方收起菜单（保存引用以便 destroy 时清理）
+    if (this._onDocClick) {
+      document.removeEventListener("click", this._onDocClick);
+    }
+    this._onDocClick = () => {
       dropMenu.style.display = "none";
-    });
+    };
+    document.addEventListener("click", this._onDocClick);
 
     // 组合进 toolBar 容器
     toolBar.appendChild(importBtn);
@@ -1521,11 +1800,12 @@ export class YouTubeSubtitleList {
     });
 
     const subtitleScroll = document.createElement("div");
+    subtitleScroll.className = "theboringenglish-subtitle-scroll";
     Object.assign(subtitleScroll.style, {
       overflowY: "auto",
       overflowX: "hidden",
       flex: "1",
-      padding: "4px 8px",
+      padding: "2px 6px",
       scrollBehavior: "smooth",
     });
 
@@ -1578,19 +1858,23 @@ export class YouTubeSubtitleList {
   _styleTab(tab, isActive) {
     const s = this._styles;
     Object.assign(tab.style, {
-      padding: "13px 18px",
+      padding: "0 14px",
+      height: "100%",
+      display: "inline-flex",
+      alignItems: "center",
       cursor: "pointer",
       border: "none",
       background: "transparent",
-      fontSize: "14px",
+      fontSize: "13px",
       fontWeight: "600",
       color: isActive ? s.primary : s.textSecondary,
       borderBottom: `2px solid ${isActive ? s.primary : 'transparent'}`,
       marginBottom: "-1px",
       transition: "all 0.18s ease",
       fontFamily: "'Inter', -apple-system, sans-serif",
-      letterSpacing: "0.3px",
-      opacity: isActive ? '1' : '0.7',
+      letterSpacing: "0.2px",
+      opacity: isActive ? '1' : '0.72',
+      whiteSpace: "nowrap",
     });
   }
 
@@ -1628,7 +1912,7 @@ export class YouTubeSubtitleList {
       #theboringenglish-youtube-subtitle-list-container[data-theme='dark'] {
         --theboringenglish-bg: #1a1510;
         --theboringenglish-bg-card: #1a1510;
-        --theboringenglish-bg-hover: rgba(251, 191, 36, 0.06);
+        --theboringenglish-bg-hover: rgba(245, 158, 11, 0.06);
         --theboringenglish-bg-active: rgba(245, 158, 11, 0.14);
         --theboringenglish-accent: rgba(245, 158, 11, 0.1);
         --theboringenglish-accent-subtle: rgba(245, 158, 11, 0.04);
@@ -1639,10 +1923,10 @@ export class YouTubeSubtitleList {
         --theboringenglish-text-secondary: #d6c4a0;
         --theboringenglish-text-muted: #7d6a4f;
         --theboringenglish-text-time: #8a7459;
-        --theboringenglish-text-time-active: #fbbf24;
+        --theboringenglish-text-time-active: #f59e0b;
         --theboringenglish-divider: rgba(180, 140, 80, 0.12);
         --theboringenglish-tab-border: rgba(180, 140, 80, 0.18);
-        --theboringenglish-btn-bg: rgba(251, 191, 36, 0.1);
+        --theboringenglish-btn-bg: rgba(245, 158, 11, 0.1);
         --theboringenglish-drag-handle: rgba(180, 140, 80, 0.25);
       }
 
@@ -1709,20 +1993,23 @@ export class YouTubeSubtitleList {
       /* ── Word hover and pronunciation tooltip styles ── */
       .theboringenglish-word-hover {
         cursor: pointer;
+        background-color: rgba(245, 158, 11, 0.18);
+        border-radius: 3px;
         text-decoration: underline;
-        text-decoration-color: #4fc3f7;
+        text-decoration-color: #f59e0b;
         text-decoration-thickness: 2px;
+        text-underline-offset: 3px;
       }
       .theboringenglish-key-vocab {
         cursor: pointer;
         text-decoration: underline;
-        text-decoration-color: #ff9100;
+        text-decoration-color: #f59e0b;
         text-decoration-thickness: 2px;
         font-weight: bold;
         transition: background-color 0.15s;
       }
       .theboringenglish-key-vocab:hover {
-        background-color: rgba(255, 145, 0, 0.15);
+        background-color: rgba(245, 158, 11, 0.15);
       }
       .theboringenglish-pronounce-btn {
         background: none;
@@ -1734,13 +2021,13 @@ export class YouTubeSubtitleList {
         justify-content: center;
         border-radius: 4px;
         font-size: 15px;
-        color: #fbbf24;
+        color: #f59e0b;
         transition: transform 0.15s, background-color 0.15s;
         margin-left: 6px;
         vertical-align: middle;
       }
       .theboringenglish-pronounce-btn:hover {
-        background: rgba(251, 191, 36, 0.2);
+        background: rgba(245, 158, 11, 0.2);
         transform: scale(1.15);
       }
       .theboringenglish-pronounce-btn:active {
@@ -1879,15 +2166,17 @@ export class YouTubeSubtitleList {
     if (!this.container || !this.videoEl) return;
     this.container.addEventListener("mouseenter", () => this.turnOffAutoSub());
     this.container.addEventListener("mouseleave", () => this.turnOnAutoSub());
-    this.videoEl.addEventListener("ended", () => this.turnOffAutoSub());
-    this.videoEl.addEventListener("seeked", () => {
-      this._scrollToCurrentTime(true, "instant");
-    });
+    this.videoEl.removeEventListener("ended", this._onVideoEnded);
+    this.videoEl.removeEventListener("seeked", this._onVideoSeeked);
+    this.videoEl.addEventListener("ended", this._onVideoEnded);
+    this.videoEl.addEventListener("seeked", this._onVideoSeeked);
     this._observeTheme();
 
     if (this.subtitleListEl) {
-      this.subtitleListEl.addEventListener("mouseover", this.handleWordHover.bind(this), true);
-      this.subtitleListEl.addEventListener("mouseout", this.handleWordHoverOut.bind(this), true);
+      this.subtitleListEl.removeEventListener("mouseover", this._onWordHover, true);
+      this.subtitleListEl.removeEventListener("mouseout", this._onWordHoverOut, true);
+      this.subtitleListEl.addEventListener("mouseover", this._onWordHover, true);
+      this.subtitleListEl.addEventListener("mouseout", this._onWordHoverOut, true);
     }
   }
 
@@ -1974,7 +2263,7 @@ export class YouTubeSubtitleList {
         const trans = liElement.querySelector(".theboringenglish-youtube-translation");
         if (trans) trans.style.color = s.textZhActive;
 
-        const scrollContainer = this.subtitleListEl.querySelector("div");
+        const scrollContainer = this.subtitleListEl.querySelector(".theboringenglish-subtitle-scroll") || this.subtitleListEl.querySelector("div");
         if (scrollContainer) {
           const targetTop = liElement.offsetTop - scrollContainer.clientHeight / 2 + liElement.clientHeight / 2;
           scrollContainer.scrollTo({ top: targetTop, behavior });
@@ -2002,6 +2291,18 @@ export class YouTubeSubtitleList {
   destroy() {
     this.turnOffAutoSub();
     document.removeEventListener("theboringenglish-add-word", this.handleWordAdded);
+    if (this._onDocClick) {
+      document.removeEventListener("click", this._onDocClick);
+      this._onDocClick = null;
+    }
+    if (this._onExportDocClick) {
+      document.removeEventListener("click", this._onExportDocClick);
+      this._onExportDocClick = null;
+    }
+    if (this.videoEl) {
+      this.videoEl.removeEventListener("ended", this._onVideoEnded);
+      this.videoEl.removeEventListener("seeked", this._onVideoSeeked);
+    }
     if (this._onFullscreenChange) {
       document.removeEventListener("fullscreenchange", this._onFullscreenChange);
       this._onFullscreenChange = null;
@@ -2035,6 +2336,7 @@ export class YouTubeSubtitleList {
     this.subtitleDataTime = [];
     this.bilingualSubtitles = [];
     this.vocabulary = [];
+    this._expandedWords = new Set();
   }
 
   _getYouTubeVideoId() {
@@ -2054,6 +2356,7 @@ export class YouTubeSubtitleList {
     const index = this.vocabulary.findIndex(item => item.word === word);
     if (index !== -1) {
       this.vocabulary.splice(index, 1);
+      this._expandedWords?.delete((word || "").toLowerCase());
       this._renderVocabulary();
     }
   }
@@ -2150,6 +2453,7 @@ export class YouTubeSubtitleList {
       target.classList.add("theboringenglish-word-hover");
 
       if (this.videoEl && !this.videoEl.paused) {
+        this._wasPlayingBeforeHover = true;
         this.videoEl.pause();
       }
 
@@ -2176,8 +2480,11 @@ export class YouTubeSubtitleList {
           target.classList.remove("theboringenglish-word-hover");
           this.activeWordEl = null;
           this._hideWordTooltip();
-          if (this.videoEl && this.videoEl.paused) {
-            this.videoEl.play();
+          if (this._wasPlayingBeforeHover && this.videoEl && this.videoEl.paused) {
+            this._wasPlayingBeforeHover = false;
+            this.videoEl.play().catch(() => {});
+          } else {
+            this._wasPlayingBeforeHover = false;
           }
         }
       }, 300);
@@ -2203,33 +2510,41 @@ export class YouTubeSubtitleList {
         this.activeWordEl.classList.remove("theboringenglish-word-hover");
         this.activeWordEl = null;
       }
-      if (this.videoEl && this.videoEl.paused) {
-        this.videoEl.play();
+      if (this._wasPlayingBeforeHover && this.videoEl && this.videoEl.paused) {
+        this._wasPlayingBeforeHover = false;
+        this.videoEl.play().catch(() => {});
+      } else {
+        this._wasPlayingBeforeHover = false;
       }
     };
 
     const loadingDiv = document.createElement("div");
     loadingDiv.className = "theboringenglish-word-loading";
-    loadingDiv.textContent = "Looking up...";
+    loadingDiv.textContent = this._t("looking_up");
     this.tooltipEl.replaceChildren(loadingDiv);
 
-    // 将提示框定位在侧边栏高亮词旁边 (absolute定位，增加双向边界防溢出保护)
+    // 将提示框紧贴侧边栏左侧外部弹出，绝不遮挡正在阅读的字幕列表
     if (!this.activeWordEl || !document.contains(this.activeWordEl)) {
       this._hideWordTooltip();
       return;
     }
-    const rect = this.activeWordEl.getBoundingClientRect();
+    const wordRect = this.activeWordEl.getBoundingClientRect();
+    const sidebarRect = this.container?.getBoundingClientRect();
     const tooltipWidth = Math.min(320, Math.max(260, window.innerWidth - 30));
-    
-    let left = rect.left - tooltipWidth - 10;
+
+    let left = (sidebarRect ? sidebarRect.left : wordRect.left) - tooltipWidth - 12;
     if (left < 10) {
-      left = rect.right + 10;
+      left = (sidebarRect ? sidebarRect.right : wordRect.right) + 12;
     }
     const maxLeft = Math.max(10, window.innerWidth - tooltipWidth - 10);
     left = Math.min(maxLeft, Math.max(10, left));
     const isFullscreen = !!document.fullscreenElement;
-    const top = isFullscreen ? Math.max(10, rect.top - 50) : Math.max(10, rect.top + window.scrollY - 50);
-    
+    const desiredTop = Math.min(
+      Math.max(12, wordRect.top - 40),
+      Math.max(12, window.innerHeight - 360)
+    );
+    const top = isFullscreen ? desiredTop : desiredTop + window.scrollY;
+
     Object.assign(this.tooltipEl.style, {
       position: "absolute",
       left: left + "px",
@@ -2237,7 +2552,7 @@ export class YouTubeSubtitleList {
       width: tooltipWidth + "px",
       maxWidth: tooltipWidth + "px",
       zIndex: "2147483647",
-      maxHeight: "450px",
+      maxHeight: Math.min(440, window.innerHeight - 28) + "px",
       overflow: "auto"
     });
 
@@ -2425,7 +2740,7 @@ export class YouTubeSubtitleList {
     if (failed) {
       const def = document.createElement("div");
       def.className = "theboringenglish-word-definition";
-      def.textContent = "Failed to load definition";
+      def.textContent = this._t("dict_failed");
       nodes.push(def);
       return nodes;
     }
@@ -2433,7 +2748,7 @@ export class YouTubeSubtitleList {
     if (!dictResult) {
       const def = document.createElement("div");
       def.className = "theboringenglish-word-definition";
-      def.textContent = "No definition found";
+      def.textContent = this._t("dict_no_result");
       nodes.push(def);
       return nodes;
     }
@@ -2475,8 +2790,7 @@ export class YouTubeSubtitleList {
       exWrap.className = "theboringenglish-word-example";
       const exTitle = document.createElement("div");
       exTitle.className = "theboringenglish-word-example-title";
-      const i18n = newI18n(this.provider?.setting?.uiLang || "en");
-      exTitle.textContent = i18n("example_sentences");
+      exTitle.textContent = this._t("example_sentences");
       exWrap.appendChild(exTitle);
       dictResult.sentences.slice(0, 2).forEach((sentence) => {
         const engDiv = document.createElement("div");

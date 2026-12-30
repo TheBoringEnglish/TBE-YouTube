@@ -195,6 +195,9 @@ class YouTubeCaptionProvider {
               const newEnabled = parsed.subtitleSetting.enabled;
               const newToLang = parsed.subtitleSetting.toLang;
               const newApiSlug = parsed.subtitleSetting.apiSlug;
+              const newAiVocab = parsed.subtitleSetting.aiVocabEnabled;
+              const newOriginStyle = parsed.subtitleSetting.originStyle;
+              const newTransStyle = parsed.subtitleSetting.translationStyle;
               const oldToLang = this.#setting.toLang;
               const oldApiSlug = this.#setting.apiSlug;
 
@@ -204,10 +207,42 @@ class YouTubeCaptionProvider {
                 this.setEnabled(newEnabled);
               }
 
-              // 更新 toLang
+              // 同步字号预设与 AI 词汇高亮设置
+              const styleUpdates = {};
+              if (newOriginStyle && newOriginStyle !== this.#setting.originStyle) {
+                this.#setting.originStyle = newOriginStyle;
+                styleUpdates.originStyle = newOriginStyle;
+              }
+              if (newTransStyle && newTransStyle !== this.#setting.translationStyle) {
+                this.#setting.translationStyle = newTransStyle;
+                styleUpdates.translationStyle = newTransStyle;
+              }
+              if (newAiVocab !== undefined && newAiVocab !== this.#setting.aiVocabEnabled) {
+                this.#setting.aiVocabEnabled = newAiVocab;
+                styleUpdates.aiVocabEnabled = newAiVocab;
+              }
+              if (Object.keys(styleUpdates).length > 0) {
+                this.#managerInstance?.updateSetting(styleUpdates);
+                if (styleUpdates.originStyle) {
+                  const presetId = styleUpdates.originStyle.includes("3.0cqw")
+                    ? "cinema"
+                    : styleUpdates.originStyle.includes("2.6cqw")
+                    ? "large"
+                    : "standard";
+                  this.#sendMenusMsg({
+                    action: MSG_MENUS_UPDATEFORM,
+                    data: { sizePreset: presetId },
+                  });
+                }
+              }
+
+              // 更新 toLang 并实时同步界面 i18n
               if (newToLang && newToLang !== oldToLang) {
                 logger.info("Youtube Provider: toLang changed via storage", oldToLang, "→", newToLang);
                 this.#setting.toLang = newToLang;
+                const mappedUi = newToLang === "zh-CN" ? "zh" : newToLang === "zh-TW" ? "zh_TW" : newToLang.split("-")[0];
+                this.#setting.uiLang = mappedUi;
+                this.#i18n = newI18n(mappedUi);
 
                 // 如果已有字幕事件且处于启用状态，重新处理
                 if (this.#flatEvents.length && this.#setting.enabled !== false) {
@@ -305,7 +340,7 @@ class YouTubeCaptionProvider {
             if (node.matches(adLayoutSelector)) {
               logger.debug("Youtube Provider: Ad ends!");
 
-              if (!this.#setting.showOrigin) {
+              if (this.#setting.enabled !== false && !this.#setting.showOrigin) {
                 this.#hideYtCaption();
               }
               if (videoEl && skipAd) {
@@ -355,10 +390,10 @@ class YouTubeCaptionProvider {
       subtree: true,
     });
 
-    // 超时保护：若元素长期找不到，自动断开 observer
+    // 超时保护：若元素长期找不到，自动断开 observer（例如无广告视频不会出现 .video-ads，属正常现象）
     timer = setTimeout(() => {
       observer.disconnect();
-      logger.warn(`[TBE] waitForElement timeout after ${timeoutMs}ms: ${selector}`);
+      logger.debug(`[TBE] waitForElement timeout after ${timeoutMs}ms: ${selector}`);
     }, timeoutMs);
   }
 
@@ -390,11 +425,14 @@ class YouTubeCaptionProvider {
         this.#subtitleListManager = null;
       }
       if (this.#toggleButton) {
-        this.#toggleButton.style.opacity = "0.5";
+        this.#toggleButton.style.opacity = "0.45";
+        this.#toggleButton.style.filter = "grayscale(0.75)";
       }
+      this.#showNotification(this.#i18n("plugin_disabled_toast"));
     } else {
       if (this.#toggleButton) {
         this.#toggleButton.style.opacity = "1";
+        this.#toggleButton.style.filter = "";
       }
       this.#startButtonCheckInterval();
       // 如果已有字幕数据且 YouTube 字幕按钮开启，立即重新启动接管
@@ -406,13 +444,61 @@ class YouTubeCaptionProvider {
           flatEvents: this.#flatEvents,
           fromLang: this.#fromLang,
         });
+      } else {
+        window.postMessage({ type: MSG_REQUEST_CAPTION_TRACKS }, window.location.origin);
       }
+      this.#showNotification(this.#i18n("plugin_enabled_toast"));
     }
   }
 
   updateSetting({ name, value }) {
     if (name === "enabled") {
       this.setEnabled(value);
+      return;
+    }
+
+    if (name === "sizePreset") {
+      const presetMap = {
+        standard: {
+          idx: 0,
+          name: "标准 (Standard)",
+          origin: "font-size: clamp(1.1rem, 2.2cqw, 2.8rem); font-weight: 600; margin: 0; padding-bottom: 2px;",
+          trans: "font-size: clamp(0.95rem, 1.8cqw, 2.4rem); color: #fde68a; margin: 0;",
+        },
+        large: {
+          idx: 1,
+          name: "大号 (Large)",
+          origin: "font-size: clamp(1.3rem, 2.6cqw, 3.3rem); font-weight: 700; margin: 0; padding-bottom: 3px;",
+          trans: "font-size: clamp(1.1rem, 2.1cqw, 2.8rem); color: #fde68a; margin: 0;",
+        },
+        cinema: {
+          idx: 2,
+          name: "影院特大 (Cinema)",
+          origin: "font-size: clamp(1.5rem, 3.0cqw, 3.8rem); font-weight: 800; margin: 0; padding-bottom: 4px;",
+          trans: "font-size: clamp(1.25rem, 2.4cqw, 3.2rem); color: #f59e0b; margin: 0;",
+        },
+      };
+      const chosen = presetMap[value] || presetMap.standard;
+      this.#stylePresetIndex = chosen.idx;
+      this.#setting.originStyle = chosen.origin;
+      this.#setting.translationStyle = chosen.trans;
+      this.#managerInstance?.updateSetting({
+        originStyle: chosen.origin,
+        translationStyle: chosen.trans,
+      });
+      putSetting({
+        subtitleSetting: {
+          ...this.#setting,
+          originStyle: chosen.origin,
+          translationStyle: chosen.trans,
+        },
+      });
+      const presetIds = ["standard", "large", "cinema"];
+    this.#sendMenusMsg({
+      action: MSG_MENUS_UPDATEFORM,
+      data: { sizePreset: presetIds[this.#stylePresetIndex] || "standard" },
+    });
+    this.#showNotification(`🎨 字幕字号: ${chosen.name}`);
       return;
     }
 
@@ -583,7 +669,11 @@ class YouTubeCaptionProvider {
       ytSubtitleBtn.addEventListener("click", () => {
         setTimeout(() => {
           if (ytSubtitleBtn.getAttribute("aria-pressed") === "true") {
-            if (this.#currentLang?.toLowerCase().startsWith("en") && this.#subtitles.length > 0) {
+            if (
+              this.#setting.enabled !== false &&
+              this.#currentLang?.toLowerCase().startsWith("en") &&
+              this.#subtitles.length > 0
+            ) {
               this.#startManager();
             }
           } else {
@@ -612,6 +702,10 @@ class YouTubeCaptionProvider {
     const toggleButton = document.createElement("button");
     toggleButton.className = "ytp-button theboringenglish-subtitle-button";
     toggleButton.title = APP_NAME;
+    if (this.#setting.enabled === false) {
+      toggleButton.style.opacity = "0.45";
+      toggleButton.style.filter = "grayscale(0.75)";
+    }
 
     toggleButton.appendChild(createLogoSVG());
     theboringenglishControls.appendChild(toggleButton);
@@ -637,11 +731,24 @@ class YouTubeCaptionProvider {
           isBilingual, // 双语显示
           showOrigin, // 显示原字幕
           showSubtitleList: showSubtitleList !== false, // 显示右侧字幕列表（默认开启）
+          sizePreset: this.#setting.originStyle?.includes("3.0cqw")
+            ? "cinema"
+            : this.#setting.originStyle?.includes("2.6cqw")
+            ? "large"
+            : "standard",
         },
       },
     });
 
-    toggleButton.onclick = () => {
+    const closeMenu = () => {
+      if (!this.#isMenuShow) return;
+      this.#isMenuShow = false;
+      this.#toggleButton?.replaceChildren(createLogoSVG());
+      menu.hide();
+    };
+
+    toggleButton.onclick = (e) => {
+      e.stopPropagation();
       if (!this.#isMenuShow) {
         this.#isMenuShow = true;
         this.#toggleButton?.replaceChildren(
@@ -653,11 +760,16 @@ class YouTubeCaptionProvider {
           data: this.#progressed,
         });
       } else {
-        this.#isMenuShow = false;
-        this.#toggleButton?.replaceChildren(createLogoSVG());
-        menu.hide();
+        closeMenu();
       }
     };
+
+    // 点击菜单外部自动收起
+    document.addEventListener("click", (e) => {
+      if (this.#isMenuShow && !theboringenglishControls.contains(e.target)) {
+        closeMenu();
+      }
+    });
     this.#toggleButton = toggleButton;
 
     // 用 before() 插入到 CC 按钮前面，避免 insertBefore 的亲子节点限制
@@ -1166,9 +1278,9 @@ class YouTubeCaptionProvider {
         return;
       }
 
-      if (videoId !== this.#videoId) {
+      if (videoId !== this.#videoId || this.#setting.enabled === false) {
         logger.debug(
-          "Youtube Provider: videoId changed!",
+          "Youtube Provider: videoId changed or plugin disabled!",
           videoId,
           this.#videoId
         );
@@ -1259,6 +1371,10 @@ class YouTubeCaptionProvider {
   }
 
   #startManager() {
+    if (this.#setting.enabled === false) {
+      return;
+    }
+
     if (this.#managerInstance) {
       return;
     }
@@ -1350,6 +1466,13 @@ class YouTubeCaptionProvider {
       this.#notificationTimeout = null;
     }
     if (!this.#managerInstance) {
+      if (this.#setting.enabled === false) {
+        this.#showYtCaption();
+      }
+      if (this.#subtitleListManager) {
+        this.#subtitleListManager.destroy();
+        this.#subtitleListManager = null;
+      }
       return;
     }
 
@@ -1397,7 +1520,7 @@ class YouTubeCaptionProvider {
     const ytCaption =
       document.querySelector(YT_CAPTION_SELECT) ||
       document.getElementById("movie_player")?.shadowRoot?.querySelector(YT_CAPTION_SELECT);
-    ytCaption && (ytCaption.style.display = "block");
+    ytCaption && (ytCaption.style.display = "");
   }
 
   #formatSubtitles(flatEvents, lang) {
@@ -1465,7 +1588,7 @@ class YouTubeCaptionProvider {
     return subtitles;
   }
 
-  #isQualityPoor(lines, lengthThreshold = 250, percentageThreshold = 0.2) {
+  #isQualityPoor(lines, lengthThreshold = 130, percentageThreshold = 0.2) {
     if (lines.length === 0) return false;
     const longLinesCount = lines.filter(
       (line) => line.text.length > lengthThreshold
@@ -1477,7 +1600,8 @@ class YouTubeCaptionProvider {
     flatEvents,
     usePause = false,
     timeout = 1000,
-    maxWords = 15,
+    maxWords = 12,
+    hardMaxWords = 18,
   } = {}) {
     const groupedPauseWords = {
       1: new Set([
@@ -1586,23 +1710,25 @@ class YouTubeCaptionProvider {
 
       if (lastSegment) {
         const isEndOfSentence = /[.?!…\])]$/.test(lastSegment.text);
-        const isPauseOfSentence = /[,]$/.test(lastSegment.text);
+        const isPauseOfSentence = /[,;:]$/.test(lastSegment.text);
         const isTimeout = segment.start - lastSegment.end > timeout;
-        const isWordLimitExceeded =
-          (usePause || isPauseOfSentence) && bufferWordCount >= maxWords;
+        const firstWord = segment.text.toLowerCase().split(/\s+/)[0];
+        const isClauseBoundary = groupedPauseWords["1"].has(firstWord);
+        const isSoftWordLimit =
+          bufferWordCount >= maxWords && (usePause || isPauseOfSentence || isClauseBoundary);
+        const isHardWordLimit = bufferWordCount >= hardMaxWords;
 
         const startsWithSign = /^[[(♪]/.test(segment.text);
         const startsWithPauseWord =
           usePause &&
-          groupedPauseWords["1"].has(
-            segment.text.toLowerCase().split(" ")[0]
-          ) &&
-          currentBuffer.length > 1;
+          isClauseBoundary &&
+          bufferWordCount >= 6;
 
         if (
           isEndOfSentence ||
           isTimeout ||
-          isWordLimitExceeded ||
+          isSoftWordLimit ||
+          isHardWordLimit ||
           startsWithSign ||
           startsWithPauseWord
         ) {
@@ -2004,7 +2130,7 @@ class YouTubeCaptionProvider {
       {
         name: "影院特大 (Cinematic 26px)",
         origin: "font-size: clamp(1.5rem, 3.0cqw, 3.8rem); font-weight: 800; margin: 0; padding-bottom: 4px;",
-        trans: "font-size: clamp(1.25rem, 2.4cqw, 3.2rem); color: #fbbf24; margin: 0;",
+        trans: "font-size: clamp(1.25rem, 2.4cqw, 3.2rem); color: #f59e0b; margin: 0;",
       },
     ];
     this.#stylePresetIndex = (this.#stylePresetIndex + 1) % presets.length;
@@ -2021,6 +2147,11 @@ class YouTubeCaptionProvider {
         originStyle: chosen.origin,
         translationStyle: chosen.trans,
       },
+    });
+    const presetIds = ["standard", "large", "cinema"];
+    this.#sendMenusMsg({
+      action: MSG_MENUS_UPDATEFORM,
+      data: { sizePreset: presetIds[this.#stylePresetIndex] || "standard" },
     });
     this.#showNotification(`🎨 字幕字号: ${chosen.name}`);
   }
@@ -2095,7 +2226,7 @@ class YouTubeCaptionProvider {
       });
       const config = syncResult.theboringenglish_sync_config;
       if (!config || !config.isConnected || !config.token) {
-        alert("请先点击浏览器插件图标，在‘联动’选项卡中登录并连接你的 TheBoringEnglish 个人账户！");
+        alert(this.#i18n("connect_account_first"));
         return;
       }
 
@@ -2124,7 +2255,7 @@ class YouTubeCaptionProvider {
       let subtitleItems = this.#subtitles.length > 0 ? this.#subtitles : this.#flatEvents;
 
       if (!subtitleItems || subtitleItems.length === 0) {
-        alert("未检测到可导入的字幕数据！");
+        alert(this.#i18n("no_importable_subtitles"));
         return;
       }
 
@@ -2175,7 +2306,7 @@ class YouTubeCaptionProvider {
 
       setBtnState("Imported! ✓", false);
       
-      if (confirm(`Subtitles successfully imported to TheBoringEnglish!\nArticle Title: ${title}\n\nWould you like to go to the main site for intensive reading now?`)) {
+      if (confirm(`${this.#i18n("import_success_confirm")}\n\n${title}`)) {
         // 安全校验：确保跳转 URL 使用安全协议，防止协议伪造
         const targetUrl = `${config.serverUrl}/video-study/${importResult.article_id}`;
         if (/^https?:\/\//i.test(targetUrl)) {

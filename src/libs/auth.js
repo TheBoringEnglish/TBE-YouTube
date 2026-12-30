@@ -36,7 +36,7 @@ const _msAuth = () => {
         }
       }
     } catch (err) {
-      console.warn("msAuth: Failed to read storage cache:", err);
+      console.debug("msAuth: Failed to read storage cache:", err);
     }
 
     // 2. 缓存没有或失效，查询接口（带重试）
@@ -52,11 +52,11 @@ const _msAuth = () => {
             await setMsauth(apiToken).catch(() => {});
             return { token: apiToken, expiresAt: apiExpiresAt };
           }
-          console.warn("msAuth: Received already-expired token, retrying...");
+          console.debug("msAuth: Received already-expired token, retrying...");
         }
       } catch (error) {
         lastError = error;
-        console.warn(`msAuth: Attempt ${attempt + 1}/3 failed:`, error?.message || error);
+        console.debug(`msAuth: Attempt ${attempt + 1}/3 failed:`, error?.message || error);
         if (attempt < 2) {
           await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
         }

@@ -62,77 +62,127 @@ export function createLoadingSVG() {
 }
 
 /**
- * 创建logo
- * @param {*} param0
- * @returns
+ * 创建 TBE 品牌图标（播放器控制栏 & 侧边栏通用）
+ * 现代圆角琥珀徽章 + 双语字幕双线意象，端正清晰
  */
 export function createLogoSVG({
   width = "24",
   height = "24",
-  viewBox = "-5 -5 40 40",
+  viewBox = "0 0 32 32",
   isSelected = false,
 } = {}) {
+  const gradId = `tbeLogoGrad_${isSelected ? "on" : "off"}`;
   const svg = createSVGElement("svg", {
     xmlns: "http://www.w3.org/2000/svg",
     width,
     height,
     viewBox,
     version: "1.1",
+    style: "display: block; overflow: visible;",
   });
 
-  const bgFill = isSelected ? "#fff7ed" : "transparent";
-
-  // 背景容器
-  const bg = createSVGElement("rect", {
-    x: "0", y: "0", width: "32", height: "32",
-    rx: "6", ry: "6",
-    fill: bgFill,
-  });
-  svg.appendChild(bg);
-
-  // 定义渐变定义
   const defs = createSVGElement("defs");
   const linearGradient = createSVGElement("linearGradient", {
-    id: "tbeLogoGrad",
-    x1: "0%", y1: "0%", x2: "100%", y2: "100%"
+    id: gradId,
+    x1: "0%",
+    y1: "0%",
+    x2: "100%",
+    y2: "100%",
   });
-  const stop1 = createSVGElement("stop", { offset: "0%", "stop-color": "#f97316" });
-  const stop2 = createSVGElement("stop", { offset: "100%", "stop-color": "#d94600" });
-  linearGradient.appendChild(stop1);
-  linearGradient.appendChild(stop2);
+  linearGradient.appendChild(
+    createSVGElement("stop", { offset: "0%", "stop-color": "#ff8a1e" })
+  );
+  linearGradient.appendChild(
+    createSVGElement("stop", { offset: "100%", "stop-color": "#ea580c" })
+  );
   defs.appendChild(linearGradient);
   svg.appendChild(defs);
 
-  // 10度倾斜组，以 16, 16 为中心点旋转 (SVG transform rotate(-10, 16, 16) 代表逆时针旋转 10 度)
-  const g = createSVGElement("g", {
-    transform: "rotate(-10, 16, 16)"
-  });
+  // 选中态外环微光
+  if (isSelected) {
+    svg.appendChild(
+      createSVGElement("rect", {
+        x: "1",
+        y: "1",
+        width: "30",
+        height: "30",
+        rx: "9",
+        fill: "none",
+        stroke: "#fbbf24",
+        "stroke-width": "1.6",
+        "stroke-opacity": "0.9",
+      })
+    );
+  }
 
-  // 橙色方块 24x24
-  const rect = createSVGElement("rect", {
-    x: "4", y: "4", width: "24", height: "24",
-    rx: "6.5", ry: "6.5",
-    fill: "url(#tbeLogoGrad)",
-  });
+  // 主体端正圆角徽章
+  svg.appendChild(
+    createSVGElement("rect", {
+      x: "3",
+      y: "3",
+      width: "26",
+      height: "26",
+      rx: "7.5",
+      fill: `url(#${gradId})`,
+    })
+  );
 
-  // TBE 大写字样
+  // 顶部细腻玻璃高光
+  svg.appendChild(
+    createSVGElement("rect", {
+      x: "3.75",
+      y: "3.75",
+      width: "24.5",
+      height: "24.5",
+      rx: "6.8",
+      fill: "none",
+      stroke: "rgba(255,255,255,0.28)",
+      "stroke-width": "1",
+    })
+  );
+
+  // 清晰 TBE 字标
   const text = createSVGElement("text", {
     x: "16",
-    y: "17",
-    "font-family": "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-    "font-size": "8",
+    y: "15.2",
+    "font-family": "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    "font-size": "9.2",
     "font-weight": "800",
+    "letter-spacing": "-0.3",
     fill: "#ffffff",
     "text-anchor": "middle",
-    "dominant-baseline": "middle"
+    "dominant-baseline": "middle",
   });
   text.textContent = "TBE";
+  svg.appendChild(text);
 
-  g.appendChild(rect);
-  g.appendChild(text);
-  svg.appendChild(g);
+  // 底部双语字幕双横线装饰意象
+  svg.appendChild(
+    createSVGElement("rect", {
+      x: "8.5",
+      y: "21.2",
+      width: "15",
+      height: "1.8",
+      rx: "0.9",
+      fill: "rgba(255,255,255,0.92)",
+    })
+  );
+  svg.appendChild(
+    createSVGElement("rect", {
+      x: "11",
+      y: "24.2",
+      width: "10",
+      height: "1.6",
+      rx: "0.8",
+      fill: "rgba(254,243,199,0.82)",
+    })
+  );
 
   return svg;
+}
+
+export function createBrandMarkSVG({ size = 20 } = {}) {
+  return createLogoSVG({ width: String(size), height: String(size) });
 }
 
 export function createSettingsSVG({ width = "18", height = "18" } = {}) {

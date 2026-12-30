@@ -29,7 +29,7 @@ export default defineConfig({
   },
 
   define: {
-    "process.env.REACT_APP_VERSION": JSON.stringify("1.0.0"), 
+    "process.env.REACT_APP_VERSION": JSON.stringify(manifest.version),
     "process.env.REACT_APP_CLIENT": JSON.stringify("chrome"),
     "process.env.REACT_APP_NAME": JSON.stringify("TheBoringEnglish"),
     "process.env.REACT_APP_RULESURL": JSON.stringify("https://raw.githubusercontent.com/TheBoringEnglish/TBE-YouTube/main/rules.json"),

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import ReactDOM from "react-dom/client";
 import "./popup.css";
 import { fetchUserInfoWithToken } from "./apis/theboringenglish";
+import { apiTranslate } from "./apis/index";
 import { 
   getSettingWithDefault, 
   putSetting 
@@ -9,11 +10,40 @@ import {
 import { 
   API_SPE_TYPES,
   DEFAULT_API_LIST,
-  OPT_TRANS_MICROSOFT,
+  OPT_TRANS_GOOGLE,
   OPT_LANGS_TO,
-  OPT_ALL_TRANS_TYPES,
 } from "./config/api";
 import { newI18n } from "./config/i18n";
+
+const SUBTITLE_SIZE_PRESETS = [
+  {
+    id: "standard",
+    labelZh: "标准",
+    labelEn: "Standard",
+    origin: "font-size: clamp(1.1rem, 2.2cqw, 2.8rem); font-weight: 600; margin: 0; padding-bottom: 2px;",
+    trans: "font-size: clamp(0.95rem, 1.8cqw, 2.4rem); color: #fde68a; margin: 0;",
+  },
+  {
+    id: "large",
+    labelZh: "大号",
+    labelEn: "Large",
+    origin: "font-size: clamp(1.3rem, 2.6cqw, 3.3rem); font-weight: 700; margin: 0; padding-bottom: 3px;",
+    trans: "font-size: clamp(1.1rem, 2.1cqw, 2.8rem); color: #fde68a; margin: 0;",
+  },
+  {
+    id: "cinema",
+    labelZh: "影院",
+    labelEn: "Cinema",
+    origin: "font-size: clamp(1.5rem, 3.0cqw, 3.8rem); font-weight: 800; margin: 0; padding-bottom: 4px;",
+    trans: "font-size: clamp(1.25rem, 2.4cqw, 3.2rem); color: #f59e0b; margin: 0;",
+  },
+];
+
+const detectPresetId = (originStyle = "") => {
+  if (originStyle.includes("3.0cqw") || originStyle.includes("1.5rem")) return "cinema";
+  if (originStyle.includes("2.6cqw") || originStyle.includes("1.3rem")) return "large";
+  return "standard";
+};
 
 const getBrowserLangForI18n = () => {
   try {
@@ -49,8 +79,16 @@ const getBrowserLang = () => {
 };
 
 const TRANS_CATEGORIES = {
-  free: { types: new Set(["Microsoft", "Google"]) },
+  free: { types: new Set(["Google", "Volcengine", "Microsoft"]) },
   ai: { types: new Set(["OpenAI", "Gemini"]) },
+};
+
+const ENGINE_DISPLAY_NAMES = {
+  Google: { zh: "Google 翻译（推荐）", en: "Google Translate (Recommended)" },
+  Volcengine: { zh: "火山翻译（备选免费）", en: "Volcengine Translate (Free)" },
+  Microsoft: { zh: "Microsoft（异常时自动回退）", en: "Microsoft (Auto-fallback)" },
+  Gemini: { zh: "Gemini AI", en: "Gemini AI" },
+  OpenAI: { zh: "OpenAI / 兼容接口", en: "OpenAI / Compatible" },
 };
 
 const needsApiKey = (apiType) => new Set(["OpenAI", "Gemini"]).has(apiType);
@@ -66,7 +104,7 @@ const LANG_DISPLAY = {
   "fr": { zh: "法语", zh_TW: "法語", en: "French", ja: "フランス語", ko: "프랑스어", fr: "Français", de: "Französisch", es: "Francés", pt: "Francês", it: "Francese", ru: "Французский", vi: "Tiếng Pháp" },
   "de": { zh: "德语", zh_TW: "德語", en: "German", ja: "ドイツ語", ko: "독일어", fr: "Allemand", de: "Deutsch", es: "Alemán", pt: "Alemão", it: "Tedesco", ru: "Немецкий", vi: "Tiếng Đức" },
   "es": { zh: "西班牙语", zh_TW: "西班牙語", en: "Spanish", ja: "スペイン語", ko: "스페인어", fr: "Espagnol", de: "Spanisch", es: "Español", pt: "Espanhol", it: "Spagnolo", ru: "Испанский", vi: "Tiếng Tây Ban Nha" },
-  "pt": { zh: "葡萄牙语", zh_TW: "葡萄牙語", en: "Portuguese", ja: "ポルトガル語", ko: "포르투갈어", fr: "Portugais", de: "Portugiesisch", es: "Portugués", pt: "Português", it: "Portoghese", ru: "Português", vi: "Tiếng Bồ Đào Nha" },
+  "pt": { zh: "葡萄牙语", zh_TW: "葡萄牙語", en: "Portuguese", ja: "ポルトガル語", ko: "포르투갈어", fr: "Portugais", de: "Portugiesisch", es: "Portugués", pt: "Português", it: "Portoghese", ru: "Португальский", vi: "Tiếng Bồ Đào Nha" },
   "it": { zh: "意大利语", zh_TW: "義大利語", en: "Italian", ja: "イタリア語", ko: "이탈리아어", fr: "Italien", de: "Italienisch", es: "Italiano", pt: "Italiano", it: "Italiano", ru: "Итальянский", vi: "Tiếng Ý" },
   "ru": { zh: "俄语", zh_TW: "俄語", en: "Russian", ja: "ロシア語", ko: "러시아어", fr: "Russe", de: "Russisch", es: "Ruso", pt: "Russo", it: "Russo", ru: "Русский", vi: "Tiếng Nga" },
   "vi": { zh: "越南语", zh_TW: "越南語", en: "Vietnamese", ja: "ベトナム語", ko: "베트남어", fr: "Vietnamien", de: "Vietnamesisch", es: "Vietnamita", pt: "Vietnamita", it: "Vietnamita", ru: "Вьетнамский", vi: "Tiếng Việt" },
@@ -94,13 +132,18 @@ function StatusDot({ status }) {
 function App() {
   const [loading, setLoading] = useState(true);
   const [apis, setApis] = useState([]);
-  const [selectedSlug, setSelectedSlug] = useState(OPT_TRANS_MICROSOFT);
+  const [selectedSlug, setSelectedSlug] = useState(OPT_TRANS_GOOGLE);
   const [targetLang, setTargetLang] = useState(getBrowserLang());
   const [isSaved, setIsSaved] = useState(false);
   const [activeSection, setActiveSection] = useState("translation");
   const [subEnabled, setSubEnabled] = useState(true);
   const [aiVocabEnabled, setAiVocabEnabled] = useState(true);
+  const [subtitleSize, setSubtitleSize] = useState("standard");
   const [uiLang, setUiLang] = useState(getBrowserLangForI18n());
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [showSyncToken, setShowSyncToken] = useState(false);
+  const [testingEngine, setTestingEngine] = useState(false);
+  const [testResult, setTestResult] = useState(null);
 
   // 已绑定的主站配置
   const [syncConfig, setSyncConfig] = useState({
@@ -122,6 +165,18 @@ function App() {
   const [serverUrlInput, setServerUrlInput] = useState("https://www.theboringenglish.com");
 
   const i18n = useMemo(() => newI18n(uiLang), [uiLang]);
+  const isZh = uiLang === "zh" || uiLang === "zh_TW";
+
+  // 检测是否以完整标签页（Options / ?mode=tab）打开，动态居中布局
+  useEffect(() => {
+    const isTab =
+      window.location.search.includes("mode=tab") ||
+      window.innerWidth > 520;
+    if (isTab) {
+      document.body.classList.add("tab-mode");
+    }
+    return () => document.body.classList.remove("tab-mode");
+  }, []);
 
   const LANG_MAP = {
     "zh-CN": "zh", "zh-TW": "zh_TW", "en": "en", "ja": "ja",
@@ -143,12 +198,15 @@ function App() {
         const subtitleSet = setting.subtitleSetting || {};
 
         setApis(allApis);
-        setSelectedSlug(subtitleSet.apiSlug || OPT_TRANS_MICROSOFT);
+        setSelectedSlug(subtitleSet.apiSlug || OPT_TRANS_GOOGLE);
         setTargetLang(subtitleSet.toLang || getBrowserLang());
         setSubEnabled(subtitleSet.enabled !== false);
         setAiVocabEnabled(subtitleSet.aiVocabEnabled !== false);
+        setSubtitleSize(detectPresetId(subtitleSet.originStyle));
 
-        if (setting.uiLang) setUiLang(setting.uiLang);
+        const resolvedToLang = subtitleSet.toLang || getBrowserLang();
+        const mappedFromTarget = LANG_MAP[resolvedToLang];
+        setUiLang(mappedFromTarget || setting.uiLang || getBrowserLangForI18n());
 
         if (typeof chrome !== "undefined" && chrome.storage) {
           chrome.storage.local.get(["theboringenglish_sync_config"], (result) => {
@@ -324,7 +382,6 @@ function App() {
     setTokenInput("");
     setDetectedSession(null);
     setSyncStatus({ type: "", message: "" });
-    // 解绑后立即执行一次重新检测
     setTimeout(() => {
       performLoginDetection();
     }, 100);
@@ -336,10 +393,65 @@ function App() {
 
   const getApiBySlug = (slug) => apis.find(a => a.apiSlug === slug);
 
+  const handleToggleEnabled = async (nextEnabled) => {
+    setSubEnabled(nextEnabled);
+    try {
+      const setting = await getSettingWithDefault();
+      await putSetting({
+        subtitleSetting: {
+          ...setting.subtitleSetting,
+          enabled: nextEnabled,
+        },
+      });
+    } catch (err) {
+      console.error("Failed to toggle enabled:", err);
+    }
+  };
+
+  const handleTestEngine = async () => {
+    const apiSetting = getApiBySlug(selectedSlug);
+    if (!apiSetting) return;
+    if (needsApiKey(selectedSlug) && !apiSetting.key?.trim()) {
+      setTestResult({ ok: false, message: isZh ? "请先填写 API Key" : "Please enter API Key first" });
+      return;
+    }
+    setTestingEngine(true);
+    setTestResult(null);
+    const t0 = performance.now();
+    try {
+      const res = await apiTranslate({
+        text: "Hello, world!",
+        fromLang: "en",
+        toLang: targetLang || "zh-CN",
+        apiSetting,
+        useCache: false,
+        usePool: false,
+        allowFallback: false,
+      });
+      const ms = Math.round(performance.now() - t0);
+      if (res?.trText) {
+        setTestResult({ ok: true, message: `${ms}ms · ${res.trText}` });
+      } else {
+        setTestResult({
+          ok: false,
+          message: res?.error || (isZh ? "接口无响应或返回为空" : "Empty response from service"),
+        });
+      }
+    } catch (err) {
+      setTestResult({ ok: false, message: err?.message || String(err) });
+    } finally {
+      setTestingEngine(false);
+    }
+  };
+
   const saveSettings = async () => {
     try {
       const setting = await getSettingWithDefault();
       const isAI = API_SPE_TYPES.ai.has(selectedSlug);
+      const chosenPreset =
+        SUBTITLE_SIZE_PRESETS.find((p) => p.id === subtitleSize) ||
+        SUBTITLE_SIZE_PRESETS[0];
+
       const newSubtitleSetting = {
         ...setting.subtitleSetting,
         enabled: subEnabled,
@@ -348,6 +460,8 @@ function App() {
         isAISegment: isAI,
         toLang: targetLang,
         aiVocabEnabled: aiVocabEnabled,
+        originStyle: chosenPreset.origin,
+        translationStyle: chosenPreset.trans,
       };
 
       const mappedUiLang = LANG_MAP[targetLang] || "en";
@@ -355,7 +469,6 @@ function App() {
       await putSetting({ transApis: apis, subtitleSetting: newSubtitleSetting, uiLang: mappedUiLang });
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 2000);
-
     } catch (err) {
       console.error("Failed to save:", err);
     }
@@ -363,77 +476,51 @@ function App() {
 
   if (loading) {
     return (
-      <div className="glow-container" style={{ height: 500, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div className="glow-container" style={{ height: 480, display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div className="loading-spinner" />
       </div>
     );
   }
 
   const selectedApi = getApiBySlug(selectedSlug);
+  const isAiEngine = API_SPE_TYPES.ai.has(selectedSlug);
 
   const catLabel = {
     free: uiLang === "ja" ? "🆓 無料翻訳エンジン"
         : uiLang === "ko" ? "🆓 무료 번역 엔진"
-        : uiLang === "zh" || uiLang === "zh_TW" ? "🆓 免费翻译引擎"
+        : isZh ? "🆓 免费翻译引擎"
         : "🆓 Free Translation",
     ai: uiLang === "ja" ? "🤖 AI 大規模モデル"
       : uiLang === "ko" ? "🤖 AI 대형 모델"
-      : uiLang === "zh" || uiLang === "zh_TW" ? "🤖 AI 大模型"
+      : isZh ? "🤖 AI 大模型"
       : "🤖 AI Models",
   };
 
   return (
     <div className="glow-container">
       {/* Header */}
-      <header className="header animate" style={{ position: "relative" }}>
-        <h1 className="logo-text">TheBoringEnglish</h1>
+      <header className="header animate">
+        <div className="logo-badge">
+          <span className="logo-mark">TBE</span>
+          <h1 className="logo-text">TheBoringEnglish</h1>
+        </div>
         <p className="subtitle">{i18n("popup_subtitle")}</p>
         {typeof chrome !== "undefined" && chrome.tabs && (
-          <div style={{ position: "absolute", right: "16px", top: "16px", display: "flex", gap: "8px" }}>
-            {/* 独立标签页打开按钮 */}
+          <div className="header-actions">
             {window.location.protocol === "chrome-extension:" && !window.location.search.includes("mode=tab") && (
               <button
+                className="icon-action-btn"
                 onClick={() => chrome.tabs.create({ url: chrome.runtime.getURL("popup.html?mode=tab") })}
                 title={i18n("open_in_tab")}
-                style={{
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "16px",
-                  color: "var(--text-color, #888)",
-                  opacity: 0.7,
-                  padding: "4px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  transition: "opacity 0.2s"
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.opacity = 1}
-                onMouseLeave={(e) => e.currentTarget.style.opacity = 0.7}
               >
                 ↗
               </button>
             )}
-            {/* 关闭当前标签页的按钮 */}
             {window.location.protocol === "chrome-extension:" && (window.location.search.includes("mode=tab") || !window.location.pathname.includes("popup.html")) && (
               <button
+                className="icon-action-btn"
                 onClick={() => window.close()}
-                title={uiLang === "zh" || uiLang === "zh_TW" ? "关闭当前页面" : "Close current page"}
-                style={{
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "16px",
-                  color: "var(--text-color, #888)",
-                  opacity: 0.7,
-                  padding: "4px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  transition: "opacity 0.2s"
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.opacity = 1}
-                onMouseLeave={(e) => e.currentTarget.style.opacity = 0.7}
+                title={isZh ? "关闭当前页面" : "Close current page"}
               >
                 ✕
               </button>
@@ -481,7 +568,7 @@ function App() {
               <input
                 type="checkbox"
                 checked={subEnabled}
-                onChange={(e) => setSubEnabled(e.target.checked)}
+                onChange={(e) => handleToggleEnabled(e.target.checked)}
               />
               <span className={`switch-track ${subEnabled ? "active" : ""}`}>
                 <span className={`switch-thumb ${subEnabled ? "active" : ""}`} />
@@ -489,7 +576,7 @@ function App() {
             </label>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px", opacity: subEnabled ? 1 : 0.4, pointerEvents: subEnabled ? "auto" : "none", transition: "opacity 0.2s" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "11px", opacity: subEnabled ? 1 : 0.4, pointerEvents: subEnabled ? "auto" : "none", transition: "opacity 0.2s" }}>
             {/* 目标语言 */}
             <div className="form-group">
               <label className="form-label">{i18n("target_lang")}</label>
@@ -518,40 +605,61 @@ function App() {
               </select>
             </div>
 
-            <div className="divider" />
-
-            {/* 翻译引擎 + 状态 */}
+            {/* 翻译引擎 + 状态 + 连通性测试 */}
             <div className="form-group">
               <div className="form-label-row">
                 <label className="form-label">{i18n("translate_service")}</label>
-                <div className="status-pill">
-                  <StatusDot status={needsApiKey(selectedSlug) && !selectedApi?.key ? "warn" : "ok"} />
-                  <span>
-                    {needsApiKey(selectedSlug) && !selectedApi?.key
-                      ? i18n("api_key_required")
-                      : i18n("service_ready")}
-                  </span>
+                <div className="engine-status-actions">
+                  <div className="status-pill">
+                    <StatusDot status={needsApiKey(selectedSlug) && !selectedApi?.key ? "warn" : "ok"} />
+                    <span>
+                      {needsApiKey(selectedSlug) && !selectedApi?.key
+                        ? i18n("api_key_required")
+                        : i18n("service_ready")}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="test-engine-btn"
+                    onClick={handleTestEngine}
+                    disabled={testingEngine}
+                  >
+                    {testingEngine ? (isZh ? "测试中…" : "Testing…") : (isZh ? "测试" : "Test")}
+                  </button>
                 </div>
               </div>
               <select
                 className="input-field"
                 value={selectedSlug}
-                onChange={(e) => setSelectedSlug(e.target.value)}
+                onChange={(e) => {
+                  setSelectedSlug(e.target.value);
+                  setTestResult(null);
+                }}
               >
                 {Object.entries(TRANS_CATEGORIES).map(([key, cat]) => {
                   const items = apis.filter(a => cat.types.has(a.apiType));
                   if (items.length === 0) return null;
                   return (
                     <optgroup key={key} label={catLabel[key]}>
-                      {items.map(api => (
-                        <option key={api.apiSlug} value={api.apiSlug}>
-                          {api.name || api.apiType}
-                        </option>
-                      ))}
+                      {items.map(api => {
+                        const labelInfo = ENGINE_DISPLAY_NAMES[api.apiSlug];
+                        const displayName = labelInfo ? (isZh ? labelInfo.zh : labelInfo.en) : (api.name || api.apiType);
+                        return (
+                          <option key={api.apiSlug} value={api.apiSlug}>
+                            {displayName}
+                          </option>
+                        );
+                      })}
                     </optgroup>
                   );
                 })}
               </select>
+              {testResult && (
+                <div className={`test-result-pill ${testResult.ok ? "ok" : "err"}`}>
+                  <span>{testResult.ok ? "✓" : "✕"}</span>
+                  <span className="test-result-text">{testResult.message}</span>
+                </div>
+              )}
             </div>
 
             {/* API Key / Model / Endpoint 配置 */}
@@ -559,13 +667,23 @@ function App() {
               <div className="credentials-card animate-in">
                 <div className="form-group">
                   <label className="form-label">API Key</label>
-                  <input
-                    type="password"
-                    className="input-field"
-                    placeholder={`Enter your ${selectedSlug} API key`}
-                    value={selectedApi.key || ""}
-                    onChange={(e) => updateApiField(selectedSlug, "key", e.target.value)}
-                  />
+                  <div className="input-wrap">
+                    <input
+                      type={showApiKey ? "text" : "password"}
+                      className="input-field"
+                      placeholder={`Enter your ${selectedSlug} API key`}
+                      value={selectedApi.key || ""}
+                      onChange={(e) => updateApiField(selectedSlug, "key", e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="input-eye-btn"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      title={showApiKey ? "Hide" : "Show"}
+                    >
+                      {showApiKey ? "🙈" : "👁"}
+                    </button>
+                  </div>
                 </div>
 
                 {needsModel(selectedApi.apiType) && (
@@ -574,7 +692,7 @@ function App() {
                     <input
                       type="text"
                       className="input-field"
-                      placeholder={selectedApi.apiType === "OpenAI" ? "gpt-4o-mini" : "gemini-3.1-flash-lite"}
+                      placeholder={selectedApi.apiType === "OpenAI" ? "gpt-4o-mini" : "gemini-3.5-flash-lite"}
                       value={selectedApi.model || ""}
                       onChange={(e) => updateApiField(selectedSlug, "model", e.target.value)}
                     />
@@ -597,9 +715,52 @@ function App() {
                 )}
               </div>
             )}
+
+            <div className="divider" />
+
+            {/* 字幕字号预设 */}
+            <div className="form-group">
+              <div className="form-label-row">
+                <label className="form-label">
+                  {isZh ? "字幕字号" : "Subtitle Size"}
+                </label>
+              </div>
+              <div className="preset-group">
+                {SUBTITLE_SIZE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`preset-pill ${subtitleSize === preset.id ? "active" : ""}`}
+                    onClick={() => setSubtitleSize(preset.id)}
+                  >
+                    {isZh ? preset.labelZh : preset.labelEn}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* AI 重点词汇高亮开关（仅在使用 AI 引擎时或随时可预设） */}
+            {isAiEngine && (
+              <div className="feature-toggle-row animate-in">
+                <div>
+                  <div className="feature-toggle-title">✨ {i18n("ai_vocab_toggle")}</div>
+                  <div className="feature-toggle-desc">{i18n("ai_vocab_toggle_desc")}</div>
+                </div>
+                <label className="switch-control sm">
+                  <input
+                    type="checkbox"
+                    checked={aiVocabEnabled}
+                    onChange={(e) => setAiVocabEnabled(e.target.checked)}
+                  />
+                  <span className={`switch-track ${aiVocabEnabled ? "active" : ""}`}>
+                    <span className={`switch-thumb ${aiVocabEnabled ? "active" : ""}`} />
+                  </span>
+                </label>
+              </div>
+            )}
           </div>
 
-          {/* 保存并刷新 */}
+          {/* 保存并生效 */}
           <button
             className={`save-btn ${isSaved ? "success" : ""}`}
             onClick={saveSettings}
@@ -618,7 +779,7 @@ function App() {
           {syncConfig.isConnected ? (
             // ─── Connected State ───
             <div className="credentials-card animate-in connected-card">
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
                 <StatusDot status="ok" />
                 <span style={{ fontWeight: "700", fontSize: "13px", color: "var(--warm-success)" }}>
                   {i18n("connected_to")}
@@ -637,7 +798,7 @@ function App() {
                 </div>
               </div>
               {syncStatus.message && (
-                <div className="status-msg status-success" style={{ marginTop: 4 }}>
+                <div className="status-msg status-success" style={{ marginTop: 2 }}>
                   {syncStatus.message}
                 </div>
               )}
@@ -650,11 +811,11 @@ function App() {
             </div>
           ) : (
             // ─── Not Connected State ───
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "11px" }}>
               
               {/* Method 1: Auto-Detect */}
               <div className="credentials-card animate-in">
-                <div className="form-label" style={{ marginBottom: 4, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <div className="form-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                   <span>{i18n("auth_auto")}</span>
                   {detecting && <span className="mini-spinner" />}
                 </div>
@@ -668,21 +829,20 @@ function App() {
                     <div className="status-msg status-success">
                       <div>
                         {i18n("auth_auto_desc_ok")}
-                        <strong style={{ color: "#d97706", marginLeft: 4 }}>{detectedSession.username}</strong>
+                        <strong style={{ color: "var(--warm-gold)", marginLeft: 4 }}>{detectedSession.username}</strong>
                       </div>
                     </div>
 
-                    {/* 如果检测到多个主站会话，展示下拉选择框供用户选择 */}
                     {detectedSessions.length > 1 && (
-                      <div className="form-group" style={{ marginTop: 4, display: "flex", flexDirection: "column", gap: "4px" }}>
-                        <label className="form-label" style={{ fontSize: "11px", color: "var(--text-secondary)", alignSelf: "flex-start" }}>
-                          {uiLang === "zh" || uiLang === "zh_TW" ? "选择要关联的主站账户：" : "Select server to connect:"}
+                      <div className="form-group">
+                        <label className="form-label" style={{ fontSize: "11px" }}>
+                          {isZh ? "选择要关联的主站账户：" : "Select server to connect:"}
                         </label>
                         <select
                           className="input-field"
-                          style={{ padding: "6px 12px", fontSize: "12px", height: "auto", cursor: "pointer" }}
+                          style={{ padding: "6px 12px", fontSize: "12px" }}
                           value={detectedSessions.indexOf(detectedSession)}
-                          onChange={(e) => setDetectedSession(detectedSessions[parseInt(e.target.value)])}
+                          onChange={(e) => setDetectedSession(detectedSessions[parseInt(e.target.value, 10)])}
                         >
                           {detectedSessions.map((sess, idx) => {
                             let displayHost = "";
@@ -711,12 +871,12 @@ function App() {
                   </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    <div className="status-msg status-info" style={{ fontSize: "11px" }}>
+                    <div className="status-msg status-info" style={{ fontSize: "11.5px" }}>
                       {i18n("auth_auto_desc_empty")}
                     </div>
                     <button 
-                      className="disconnect-btn" 
-                      style={{ color: "var(--text-secondary)", background: "var(--input-bg)", borderColor: "var(--glass-border)", marginTop: 0 }}
+                      className="save-btn secondary"
+                      style={{ padding: "8px 12px", fontSize: "12px" }}
                       onClick={performLoginDetection}
                     >
                       🔄 {i18n("auth_auto_btn_retry")}
@@ -727,12 +887,12 @@ function App() {
 
               {/* Method 2: Manual API Token */}
               <div className="credentials-card animate-in">
-                <div className="form-label" style={{ marginBottom: 4 }}>
+                <div className="form-label">
                   {i18n("auth_manual")}
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" style={{ fontSize: "10.5px" }}>{i18n("server_url_label")}</label>
+                  <label className="form-label" style={{ fontSize: "11px" }}>{i18n("server_url_label")}</label>
                   <input
                     type="text"
                     className="input-field"
@@ -743,29 +903,38 @@ function App() {
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label" style={{ fontSize: "10.5px" }}>{i18n("api_token_label")}</label>
-                  <input
-                    type="password"
-                    className="input-field"
-                    placeholder={i18n("api_token_hint")}
-                    value={tokenInput}
-                    onChange={(e) => setTokenInput(e.target.value)}
-                  />
+                  <label className="form-label" style={{ fontSize: "11px" }}>{i18n("api_token_label")}</label>
+                  <div className="input-wrap">
+                    <input
+                      type={showSyncToken ? "text" : "password"}
+                      className="input-field"
+                      placeholder={i18n("api_token_hint")}
+                      value={tokenInput}
+                      onChange={(e) => setTokenInput(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="input-eye-btn"
+                      onClick={() => setShowSyncToken((v) => !v)}
+                      title={showSyncToken ? "Hide" : "Show"}
+                    >
+                      {showSyncToken ? "🙈" : "👁"}
+                    </button>
+                  </div>
                 </div>
 
                 {syncStatus.message && syncStatus.type !== "success" && (
                   <div className={`status-msg ${
                     syncStatus.type === "error" ? "status-error" : "status-info"
-                  }`} style={{ marginTop: 4 }}>
+                  }`}>
                     {syncStatus.message}
                   </div>
                 )}
 
                 <button
-                  className="save-btn"
+                  className="save-btn secondary"
                   onClick={handleManualConnect}
                   disabled={syncLoading}
-                  style={{ background: "var(--input-bg)", color: "var(--text-primary)", border: "1px solid var(--glass-border)", boxShadow: "none" }}
                 >
                   {syncLoading ? i18n("verifying") : i18n("connect_btn")}
                 </button>
@@ -782,13 +951,14 @@ function App() {
           <div className="about-content">
             <div className="about-item">
               <span className="about-label">{i18n("version_label")}</span>
-              <span className="about-value">{`v${process.env.REACT_APP_VERSION || "1.0.0"}`}</span>
+              <span className="about-value">{`v${process.env.REACT_APP_VERSION || "1.1.0"}`}</span>
             </div>
             <div className="about-item">
               <span className="about-label">{i18n("website_label")}</span>
               <a
                 href="https://theboringenglish.com"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="about-value website-link"
               >
                 theboringenglish.com ↗
@@ -799,6 +969,7 @@ function App() {
               <a
                 href="https://t.me/theboringenglish"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="about-value website-link"
               >
                 t.me/theboringenglish ↗
@@ -809,6 +980,7 @@ function App() {
               <a
                 href="https://x.com/TBoringEnglish"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="about-value website-link"
               >
                 @TBoringEnglish ↗
@@ -819,13 +991,14 @@ function App() {
               <a
                 href="https://github.com/TheBoringEnglish"
                 target="_blank"
+                rel="noopener noreferrer"
                 className="about-value website-link"
               >
                 github.com/TheBoringEnglish ↗
               </a>
             </div>
           </div>
-          <div className="divider" />
+
           <div className="about-desc">{i18n("about_desc")}</div>
         </section>
       )}

@@ -1,9 +1,9 @@
 import { logger } from "../libs/log.js";
 import { truncateWords, throttle } from "../libs/utils.js";
-import { apiTranslate } from "../apis/index";
-import { apiMicrosoftDict } from "../apis/index";
+import { apiTranslate, apiMicrosoftDict, apiExplainWord } from "../apis/index";
 import { newI18n } from "../config/i18n";
 import { speakWord } from "../libs/speech.js";
+import { getSettingWithDefault } from "../libs/storage.js";
 
 // 添加CSS样式用于高亮显示悬停的单词与发音按钮
 const addWordHoverStyles = () => {
@@ -12,45 +12,60 @@ const addWordHoverStyles = () => {
   const style = document.createElement("style");
   style.id = "theboringenglish-word-hover-styles";
   style.textContent = `
+    @keyframes tbeTooltipIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .theboringenglish-subtitle-word {
+      border-radius: 3px;
+      padding: 0;
+      transition: background-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+    }
+
     .theboringenglish-word-hover {
       cursor: pointer;
+      background-color: rgba(245, 158, 11, 0.24);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.24);
       text-decoration: underline;
-      text-decoration-color: #4fc3f7;
+      text-decoration-color: #f59e0b;
       text-decoration-thickness: 2px;
+      text-underline-offset: 2px;
     }
     
     .theboringenglish-key-vocab {
       cursor: pointer;
       text-decoration: underline;
-      text-decoration-color: #ff9100;
+      text-decoration-color: #f59e0b;
       text-decoration-thickness: 2px;
-      font-weight: bold;
+      text-underline-offset: 3px;
+      font-weight: 700;
       transition: background-color 0.15s;
     }
 
     .theboringenglish-key-vocab:hover {
-      background-color: rgba(255, 145, 0, 0.15);
+      background-color: rgba(245, 158, 11, 0.22);
     }
 
     .theboringenglish-pronounce-btn {
-      background: none;
-      border: none;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.24);
       cursor: pointer;
-      padding: 2px 4px;
+      padding: 2px 6px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      border-radius: 4px;
-      font-size: 15px;
-      color: #fbbf24;
+      border-radius: 6px;
+      font-size: 13px;
+      color: #f59e0b;
       transition: transform 0.15s, background-color 0.15s;
-      margin-left: 6px;
+      margin-left: 4px;
       vertical-align: middle;
     }
 
     .theboringenglish-pronounce-btn:hover {
-      background: rgba(251, 191, 36, 0.2);
-      transform: scale(1.15);
+      background: rgba(245, 158, 11, 0.24);
+      transform: scale(1.08);
     }
 
     .theboringenglish-pronounce-btn:active {
@@ -60,47 +75,51 @@ const addWordHoverStyles = () => {
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-pronounce-btn,
     html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-pronounce-btn {
       color: #ea580c;
+      background: rgba(234, 88, 12, 0.08);
+      border-color: rgba(234, 88, 12, 0.22);
     }
 
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-pronounce-btn:hover,
     html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-pronounce-btn:hover {
-      background: rgba(234, 88, 12, 0.12);
+      background: rgba(234, 88, 12, 0.16);
     }
 
-    
     .theboringenglish-word-tooltip {
       position: fixed;
       background: rgba(15, 23, 42, 0.96);
       color: #f8fafc;
-      border-radius: 10px;
-      padding: 16px;
-      font-size: 14px;
+      border-radius: 14px;
+      padding: 15px 16px;
+      font-size: 13.5px;
+      line-height: 1.55;
       z-index: 2147483647;
-      max-width: 450px;
+      max-width: 420px;
       word-wrap: break-word;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      animation: tbeTooltipIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
     .theboringenglish-word-tooltip[data-theme='light'],
     html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) {
       background: rgba(255, 255, 255, 0.98);
       color: #0f172a;
-      border: 1px solid rgba(0, 0, 0, 0.12);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16);
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
     }
     
     .theboringenglish-word-tooltip-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
-      font-weight: bold;
-      font-size: 16px;
-      color: #4fc3f7;
+      margin-bottom: 6px;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: -0.2px;
+      color: #f59e0b;
     }
 
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-tooltip-header,
@@ -111,22 +130,23 @@ const addWordHoverStyles = () => {
     .theboringenglish-word-tooltip-close {
       background: none;
       border: none;
-      color: #aaa;
+      color: #94a3b8;
       cursor: pointer;
       font-size: 18px;
       padding: 0;
       margin-left: 10px;
       width: 24px;
       height: 24px;
+      border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
+      transition: background-color 0.15s, color 0.15s;
     }
     
     .theboringenglish-word-tooltip-close:hover {
-      color: white;
-      background: rgba(255, 255, 255, 0.1);
-      border-radius: 50%;
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.12);
     }
 
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-tooltip-close,
@@ -137,12 +157,13 @@ const addWordHoverStyles = () => {
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-tooltip-close:hover,
     html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-word-tooltip-close:hover {
       color: #0f172a;
-      background: rgba(0, 0, 0, 0.06);
+      background: rgba(15, 23, 42, 0.06);
     }
     
     .theboringenglish-word-loading {
-      color: #bbb;
-      font-style: italic;
+      color: #94a3b8;
+      font-size: 13px;
+      font-weight: 500;
     }
 
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-loading,
@@ -151,58 +172,195 @@ const addWordHoverStyles = () => {
     }
     
     .theboringenglish-word-definition {
-      margin: 4px 0;
+      margin: 5px 0;
+      line-height: 1.5;
     }
     
     .theboringenglish-word-pos {
-      color: #4fc3f7;
-      font-weight: bold;
+      display: inline-block;
+      color: #f59e0b;
+      background: rgba(245, 158, 11, 0.14);
+      padding: 0 5px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-right: 6px;
     }
 
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-pos,
     html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-word-pos {
-      color: #ea580c;
+      color: #c2410c;
+      background: rgba(234, 88, 12, 0.1);
     }
     
     .theboringenglish-word-phonetic {
-      color: #bbb;
+      display: inline-block;
+      color: #fde68a;
+      background: rgba(148, 163, 184, 0.14);
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 12px;
       font-style: italic;
-      margin-right: 10px;
+      margin-right: 6px;
+      margin-bottom: 6px;
     }
 
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-phonetic,
     html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-word-phonetic {
-      color: #7c2d12;
+      color: #9a3412;
+      background: rgba(234, 88, 12, 0.08);
     }
     
     .theboringenglish-word-example {
       margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1px solid #444;
+      padding: 8px 0 2px 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      border-left: 2px solid rgba(245, 158, 11, 0.6);
     }
 
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-example,
     html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-word-example {
-      border-top-color: rgba(0, 0, 0, 0.08);
+      border-top-color: rgba(15, 23, 42, 0.08);
+      border-left-color: rgba(234, 88, 12, 0.55);
     }
     
     .theboringenglish-word-example-title {
-      font-weight: bold;
+      font-weight: 700;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #94a3b8;
       margin-bottom: 5px;
     }
     
     .theboringenglish-word-example-sentence {
-      margin-bottom: 3px;
+      margin-bottom: 2px;
+      font-size: 13px;
     }
     
     .theboringenglish-word-example-translation {
-      color: #bbb;
-      font-style: italic;
+      color: #94a3b8;
+      font-size: 12px;
+      margin-bottom: 6px;
     }
 
     .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-example-translation,
     html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-word-example-translation {
       color: #64748b;
+    }
+
+    .theboringenglish-word-footer {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-footer,
+    html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-word-footer {
+      border-top-color: rgba(15, 23, 42, 0.09);
+    }
+
+    .theboringenglish-word-saved-badge {
+      font-size: 11px;
+      font-weight: 600;
+      color: #34d399;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-saved-badge,
+    html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-word-saved-badge {
+      color: #059669;
+    }
+
+    .theboringenglish-ai-explain-btn {
+      background: linear-gradient(135deg, rgba(255, 122, 0, 0.2) 0%, rgba(234, 88, 12, 0.12) 100%);
+      border: 1px solid rgba(245, 158, 11, 0.36);
+      color: #fde68a;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.16s ease;
+    }
+
+    .theboringenglish-ai-explain-btn:hover:not(:disabled) {
+      background: linear-gradient(135deg, #ff7a00 0%, #ea580c 100%);
+      color: #ffffff;
+      border-color: transparent;
+    }
+
+    .theboringenglish-ai-explain-btn:disabled {
+      opacity: 0.65;
+      cursor: default;
+    }
+
+    .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-ai-explain-btn,
+    html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-ai-explain-btn {
+      color: #c2410c;
+      background: rgba(234, 88, 12, 0.08);
+      border-color: rgba(234, 88, 12, 0.28);
+    }
+
+    .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-ai-explain-btn:hover:not(:disabled),
+    html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-ai-explain-btn:hover:not(:disabled) {
+      color: #ffffff;
+      background: linear-gradient(135deg, #ff7a00 0%, #ea580c 100%);
+    }
+
+    .theboringenglish-ai-explain-card {
+      margin-top: 8px;
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: rgba(245, 158, 11, 0.09);
+      border: 1px solid rgba(245, 158, 11, 0.24);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-ai-explain-card,
+    html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-ai-explain-card {
+      background: rgba(234, 88, 12, 0.05);
+      border-color: rgba(234, 88, 12, 0.2);
+    }
+
+    .theboringenglish-ai-collocations {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+
+    .theboringenglish-ai-collocation-chip {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fde68a;
+    }
+
+    .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-ai-collocation-chip,
+    html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-ai-collocation-chip {
+      background: rgba(15, 23, 42, 0.06);
+      color: #9a3412;
+    }
+
+    .theboringenglish-word-context-mark {
+      color: #f59e0b;
+      font-weight: 700;
+    }
+
+    .theboringenglish-word-tooltip[data-theme='light'] .theboringenglish-word-context-mark,
+    html:not([dark]) .theboringenglish-word-tooltip:not([data-theme='dark']) .theboringenglish-word-context-mark {
+      color: #ea580c;
     }
   `;
   document.head.appendChild(style);
@@ -228,7 +386,11 @@ export class BilingualSubtitleManager {
   #hoverTimeout = null;
   #isHoveringTooltip = false;
   #activeWordEl = null;
+  #wasPlayingBeforeHover = false;
   #resizeObserver = null;
+  #autohideObserver = null;
+  #hasUserDragged = false;
+  #userCustomBottom = null;
   #onFullscreenChange = () => {
     this.#hideWordTooltip();
   };
@@ -307,6 +469,12 @@ export class BilingualSubtitleManager {
       this.#resizeObserver.disconnect();
       this.#resizeObserver = null;
     }
+
+    // 清理播放器控制条自动隐藏监听器
+    if (this.#autohideObserver) {
+      this.#autohideObserver.disconnect();
+      this.#autohideObserver = null;
+    }
   }
 
   /**
@@ -341,9 +509,10 @@ export class BilingualSubtitleManager {
       left: "50%",
       bottom: "max(68px, 11%)",
       transform: "translateX(-50%)",
+      transition: "bottom 0.22s cubic-bezier(0.25, 0.8, 0.25, 1)",
       textAlign: "center",
       containerType: "inline-size",
-      zIndex: "2147483647",
+      zIndex: "38",
       pointerEvents: "auto",
       display: "none",
     });
@@ -370,25 +539,15 @@ export class BilingualSubtitleManager {
 
     this.#enableDragging(this.#paperEl, container, this.#captionWindowEl);
 
+    // 监听 YouTube 播放器进度条/控制栏显隐（ytp-autohide），自动下沉到底部或上移避让
+    this.#observeControlsAutohide();
+    this.#syncSubtitlePosition();
+
     // 监听视频容器尺寸变化，自适应防止窗口缩放或全屏切换后字幕溢出屏幕
     if (typeof ResizeObserver !== "undefined") {
       this.#resizeObserver = new ResizeObserver(() => {
         if (!this.#paperEl || !this.#containerEl) return;
-        const containerH = this.#containerEl.clientHeight;
-        if (!containerH) return;
-        const paperH = this.#paperEl.offsetHeight || 60;
-        let currentBottom = parseFloat(this.#paperEl.style.bottom);
-        if (isNaN(currentBottom)) {
-          currentBottom = parseFloat(window.getComputedStyle(this.#paperEl).bottom);
-        }
-        if (!isNaN(currentBottom)) {
-          const maxBottom = Math.max(60, containerH - paperH - 10);
-          if (currentBottom > maxBottom) {
-            this.#paperEl.style.bottom = `${maxBottom}px`;
-          } else if (currentBottom < 60) {
-            this.#paperEl.style.bottom = "max(68px, 11%)";
-          }
-        }
+        this.#syncSubtitlePosition();
       });
       this.#resizeObserver.observe(videoContainer);
     }
@@ -428,6 +587,7 @@ export class BilingualSubtitleManager {
       target.classList.add("theboringenglish-word-hover");
 
       if (this.#videoEl && !this.#videoEl.paused) {
+        this.#wasPlayingBeforeHover = true;
         this.#videoEl.pause();
       }
 
@@ -456,8 +616,11 @@ export class BilingualSubtitleManager {
           target.classList.remove("theboringenglish-word-hover");
           this.#activeWordEl = null;
           this.#hideWordTooltip();
-          if (this.#videoEl && this.#videoEl.paused) {
-            this.#videoEl.play();
+          if (this.#wasPlayingBeforeHover && this.#videoEl && this.#videoEl.paused) {
+            this.#wasPlayingBeforeHover = false;
+            this.#videoEl.play().catch(() => {});
+          } else {
+            this.#wasPlayingBeforeHover = false;
           }
         }
       }, 300); // 增加回旋余地
@@ -492,14 +655,17 @@ export class BilingualSubtitleManager {
         this.#activeWordEl.classList.remove("theboringenglish-word-hover");
         this.#activeWordEl = null;
       }
-      if (this.#videoEl && this.#videoEl.paused) {
-        this.#videoEl.play();
+      if (this.#wasPlayingBeforeHover && this.#videoEl && this.#videoEl.paused) {
+        this.#wasPlayingBeforeHover = false;
+        this.#videoEl.play().catch(() => {});
+      } else {
+        this.#wasPlayingBeforeHover = false;
       }
     };
 
     const loadingDiv = document.createElement("div");
     loadingDiv.className = "theboringenglish-word-loading";
-    loadingDiv.textContent = "Looking up...";
+    loadingDiv.textContent = newI18n(this.#resolveUiLang())("looking_up");
     this.#tooltipEl.replaceChildren(loadingDiv);
     
     // 将提示框定位在播放器右上角（自适应视口宽度与全屏边界保护）
@@ -649,9 +815,19 @@ export class BilingualSubtitleManager {
 
       if (this.#tooltipEl) {
         if (dictResult && (dictResult.trs || dictResult.aus || dictResult.sentences)) {
-          this.#tooltipEl.replaceChildren(...this.#buildTooltipDOM(word, dictResult));
+          this.#tooltipEl.replaceChildren(
+            ...this.#buildTooltipDOM(word, dictResult, false, {
+              currentSentence,
+              currentTranslation,
+            })
+          );
         } else {
-          this.#tooltipEl.replaceChildren(...this.#buildTooltipDOM(word, null));
+          this.#tooltipEl.replaceChildren(
+            ...this.#buildTooltipDOM(word, null, false, {
+              currentSentence,
+              currentTranslation,
+            })
+          );
         }
       }
     } catch (error) {
@@ -672,15 +848,67 @@ export class BilingualSubtitleManager {
     }
   }
 
+  #resolveUiLang() {
+    const to = this.#setting.toLang || "";
+    if (to === "zh-CN") return "zh";
+    if (to === "zh-TW") return "zh_TW";
+    if (to) return to.split("-")[0] || "en";
+    return this.#setting.uiLang || "en";
+  }
+
+  async #findConfiguredAiApi() {
+    try {
+      const active = this.#setting.apiSetting;
+      if (active && (active.apiType === "Gemini" || active.apiType === "OpenAI" || active.apiType === "OpenRouter") && active.key?.trim()) {
+        return active;
+      }
+      const full = await getSettingWithDefault();
+      const apis = full?.transApis || [];
+      return apis.find(
+        (a) => (a.apiType === "Gemini" || a.apiType === "OpenAI" || a.apiType === "OpenRouter") && a.key?.trim()
+      ) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  #appendHighlightedSentence(container, sentence, word) {
+    if (!sentence) return;
+    if (!word) {
+      container.textContent = sentence;
+      return;
+    }
+    const escaped = word.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
+    const regex = new RegExp(`(\\b${escaped}\\b)`, "gi");
+    let last = 0;
+    let m;
+    while ((m = regex.exec(sentence)) !== null) {
+      if (m.index > last) {
+        container.appendChild(document.createTextNode(sentence.slice(last, m.index)));
+      }
+      const mark = document.createElement("span");
+      mark.className = "theboringenglish-word-context-mark";
+      mark.textContent = m[0];
+      container.appendChild(mark);
+      last = regex.lastIndex;
+    }
+    if (last < sentence.length) {
+      container.appendChild(document.createTextNode(sentence.slice(last)));
+    }
+  }
+
   /**
    * 用纯 DOM 操作构建 tooltip 内容，避免 TrustedHTML 违规
    * @param {string} word - 单词
    * @param {object|null} dictResult - 词典结果
    * @param {boolean} failed - 是否查询失败
+   * @param {object} context - 当前字幕语境 { currentSentence, currentTranslation }
    * @returns {Node[]} 构建好的 DOM 节点数组
    */
-  #buildTooltipDOM(word, dictResult, failed = false) {
+  #buildTooltipDOM(word, dictResult, failed = false, context = {}) {
     const nodes = [];
+    const i18n = newI18n(this.#resolveUiLang());
+    const { currentSentence = "", currentTranslation = "" } = context || {};
 
     // Header
     const header = document.createElement("div");
@@ -697,7 +925,7 @@ export class BilingualSubtitleManager {
 
     const pronounceBtn = document.createElement("button");
     pronounceBtn.className = "theboringenglish-pronounce-btn";
-    pronounceBtn.title = "Pronounce word (点击发音)";
+    pronounceBtn.title = "Pronounce";
     pronounceBtn.textContent = "🔊";
     pronounceBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -721,7 +949,7 @@ export class BilingualSubtitleManager {
     if (failed) {
       const def = document.createElement("div");
       def.className = "theboringenglish-word-definition";
-      def.textContent = "Failed to load definition";
+      def.textContent = i18n("dict_failed");
       nodes.push(def);
       return nodes;
     }
@@ -729,7 +957,7 @@ export class BilingualSubtitleManager {
     if (!dictResult) {
       const def = document.createElement("div");
       def.className = "theboringenglish-word-definition";
-      def.textContent = "No definition found";
+      def.textContent = i18n("dict_no_result");
       nodes.push(def);
       return nodes;
     }
@@ -738,14 +966,16 @@ export class BilingualSubtitleManager {
     if (dictResult.aus && dictResult.aus.length > 0) {
       const phoneticDiv = document.createElement("div");
       phoneticDiv.style.cursor = "pointer";
-      phoneticDiv.title = "Click to pronounce (点击发音)";
+      phoneticDiv.title = "Pronounce";
       phoneticDiv.addEventListener("click", () => speakWord(word));
 
       dictResult.aus.forEach((au) => {
         if (au.phonetic) {
           const span = document.createElement("span");
           span.className = "theboringenglish-word-phonetic";
-          span.textContent = au.phonetic;
+          const ph = au.phonetic.trim();
+          const hasPrefix = /^(UK|US|英|美)\b/i.test(ph);
+          span.textContent = !hasPrefix && au.key && au.key !== "PH" ? `${au.key} ${ph}` : ph;
           phoneticDiv.appendChild(span);
         }
       });
@@ -768,34 +998,196 @@ export class BilingualSubtitleManager {
       });
     }
 
-    // 例句
+    // 例句（优先展示当前视频语境原句，再补充词典例句）
+    const displaySentences = [];
+    if (currentSentence) {
+      displaySentences.push({
+        eng: currentSentence,
+        trans: currentTranslation || "",
+        isContext: true,
+      });
+    }
     if (dictResult.sentences && dictResult.sentences.length > 0) {
+      for (const s of dictResult.sentences) {
+        if (displaySentences.length >= 2) break;
+        if (!displaySentences.some((d) => d.eng.toLowerCase() === (s.eng || "").toLowerCase())) {
+          displaySentences.push({ eng: s.eng, trans: s.trans || "", isContext: false });
+        }
+      }
+    }
+
+    if (displaySentences.length > 0) {
       const exWrap = document.createElement("div");
       exWrap.className = "theboringenglish-word-example";
       const exTitle = document.createElement("div");
       exTitle.className = "theboringenglish-word-example-title";
-      const i18n = newI18n(this.#setting.uiLang || "en");
-      exTitle.textContent = i18n("example_sentences");
+      exTitle.textContent = displaySentences[0].isContext ? i18n("in_context_label") : i18n("example_sentences");
       exWrap.appendChild(exTitle);
-      dictResult.sentences.slice(0, 2).forEach((sentence) => {
+
+      displaySentences.forEach((sentence) => {
         const engDiv = document.createElement("div");
         engDiv.className = "theboringenglish-word-example-sentence";
-        engDiv.textContent = sentence.eng;
-        const transDiv = document.createElement("div");
-        transDiv.className = "theboringenglish-word-example-translation";
-        transDiv.textContent = sentence.trans;
+        this.#appendHighlightedSentence(engDiv, sentence.eng, word);
         exWrap.appendChild(engDiv);
-        exWrap.appendChild(transDiv);
+        if (sentence.trans) {
+          const transDiv = document.createElement("div");
+          transDiv.className = "theboringenglish-word-example-translation";
+          transDiv.textContent = sentence.trans;
+          exWrap.appendChild(transDiv);
+        }
       });
       nodes.push(exWrap);
     }
+
+    // AI 语境精讲挂载槽位
+    const aiSlot = document.createElement("div");
+    nodes.push(aiSlot);
+
+    // 底部操作栏：已加入生词本 + AI 语境精讲按钮
+    const footer = document.createElement("div");
+    footer.className = "theboringenglish-word-footer";
+
+    const savedBadge = document.createElement("div");
+    savedBadge.className = "theboringenglish-word-saved-badge";
+    savedBadge.textContent = `✓ ${i18n("added_to_vocab")}`;
+    footer.appendChild(savedBadge);
+
+    const aiBtn = document.createElement("button");
+    aiBtn.type = "button";
+    aiBtn.className = "theboringenglish-ai-explain-btn";
+    aiBtn.textContent = i18n("ai_explain_btn");
+    aiBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      aiBtn.disabled = true;
+      aiBtn.textContent = i18n("ai_explain_loading");
+      aiSlot.replaceChildren();
+
+      const aiApi = await this.#findConfiguredAiApi();
+      if (!aiApi) {
+        const notice = document.createElement("div");
+        notice.className = "theboringenglish-ai-explain-card";
+        notice.textContent = i18n("ai_explain_need_key");
+        aiSlot.appendChild(notice);
+        aiBtn.disabled = false;
+        aiBtn.textContent = i18n("ai_explain_btn");
+        return;
+      }
+
+      const res = await apiExplainWord({
+        word,
+        sentence: currentSentence,
+        translation: currentTranslation,
+        toLang: this.#setting.toLang || "zh-CN",
+        apiSetting: aiApi,
+      });
+
+      const card = document.createElement("div");
+      card.className = "theboringenglish-ai-explain-card";
+      if (res?.error) {
+        card.textContent = res.error;
+      } else {
+        if (res.pos || res.meaningInContext) {
+          const mainLine = document.createElement("div");
+          if (res.pos) {
+            const p = document.createElement("span");
+            p.className = "theboringenglish-word-pos";
+            p.textContent = res.pos;
+            mainLine.appendChild(p);
+          }
+          mainLine.appendChild(document.createTextNode(res.meaningInContext || ""));
+          card.appendChild(mainLine);
+        }
+        if (res.nuance) {
+          const n = document.createElement("div");
+          n.style.marginTop = "4px";
+          n.style.opacity = "0.88";
+          n.textContent = res.nuance;
+          card.appendChild(n);
+        }
+        if (res.collocations?.length) {
+          const colWrap = document.createElement("div");
+          colWrap.className = "theboringenglish-ai-collocations";
+          res.collocations.forEach((c) => {
+            const chip = document.createElement("span");
+            chip.className = "theboringenglish-ai-collocation-chip";
+            chip.textContent = c;
+            colWrap.appendChild(chip);
+          });
+          card.appendChild(colWrap);
+        }
+        if (res.tip) {
+          const tip = document.createElement("div");
+          tip.style.marginTop = "5px";
+          tip.style.fontSize = "11.5px";
+          tip.style.opacity = "0.82";
+          tip.textContent = `💡 ${res.tip}`;
+          card.appendChild(tip);
+        }
+      }
+      aiSlot.replaceChildren(card);
+      aiBtn.style.display = "none";
+    });
+    footer.appendChild(aiBtn);
+    nodes.push(footer);
 
     return nodes;
   }
 
 
+  #isControlsAutohidden() {
+    const playerEl =
+      document.getElementById("movie_player") ||
+      this.#videoEl?.closest(".html5-video-player");
+    if (!playerEl) return false;
+    return (
+      playerEl.classList.contains("ytp-autohide") ||
+      playerEl.classList.contains("ytp-autohide-active")
+    );
+  }
+
+  #observeControlsAutohide() {
+    const playerEl =
+      document.getElementById("movie_player") ||
+      this.#videoEl?.closest(".html5-video-player");
+    if (!playerEl || typeof MutationObserver === "undefined") return;
+
+    if (this.#autohideObserver) {
+      this.#autohideObserver.disconnect();
+    }
+    this.#autohideObserver = new MutationObserver(() => {
+      this.#syncSubtitlePosition();
+    });
+    this.#autohideObserver.observe(playerEl, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  }
+
+  #syncSubtitlePosition() {
+    if (!this.#paperEl || !this.#containerEl) return;
+    const isHidden = this.#isControlsAutohidden();
+    const containerH = this.#containerEl.clientHeight;
+    const paperH = this.#paperEl.offsetHeight || 60;
+    const maxBottom = containerH > 0 ? Math.max(16, containerH - paperH - 10) : 9999;
+
+    if (this.#hasUserDragged && this.#userCustomBottom !== null) {
+      const clamped = Math.min(maxBottom, Math.max(12, this.#userCustomBottom));
+      // 如果用户拖到了靠近底部的区域，进度条重新出现时临时上抬避让，消失后再落回原位
+      if (!isHidden && clamped < 64) {
+        this.#paperEl.style.bottom = `${Math.min(maxBottom, 68)}px`;
+      } else {
+        this.#paperEl.style.bottom = `${clamped}px`;
+      }
+      return;
+    }
+
+    // 自动模式：进度条消失时紧贴底部，出现时避让进度条
+    this.#paperEl.style.bottom = isHidden ? "16px" : "max(68px, 11%)";
+  }
+
   #enableDragging(dragElement, boundaryContainer, handleElement) {
     let isDragging = false;
+    let didMove = false;
     let startY;
     let initialBottom;
     let dragElementHeight;
@@ -806,7 +1198,9 @@ export class BilingualSubtitleManager {
       e.preventDefault();
 
       isDragging = true;
+      didMove = false;
       handleElement.style.cursor = "grabbing";
+      dragElement.style.transition = "none";
       startY = e.type === "touchstart" ? e.touches[0].clientY : e.clientY;
 
       initialBottom =
@@ -832,15 +1226,15 @@ export class BilingualSubtitleManager {
       const currentY =
         e.type === "touchmove" ? e.touches[0].clientY : e.clientY;
       const deltaY = currentY - startY;
+      if (Math.abs(deltaY) > 4) {
+        didMove = true;
+      }
       let newBottom = initialBottom - deltaY;
 
       const containerHeight = boundaryContainer.clientHeight;
-      const minBottom = 60; // 保证字幕拖拽时始终处于 YouTube 底部控制条之上，防止遮挡
-      newBottom = Math.max(minBottom, newBottom);
-      newBottom = Math.min(containerHeight - dragElementHeight, newBottom);
-      if (dragElementHeight > containerHeight) {
-        newBottom = Math.max(minBottom, newBottom);
-      }
+      const minBottom = 12; // 支持一直拖到画面底部，也支持向上拖动到顶部
+      const maxBottom = Math.max(minBottom, containerHeight - dragElementHeight - 10);
+      newBottom = Math.max(minBottom, Math.min(maxBottom, newBottom));
 
       dragElement.style.bottom = `${newBottom}px`;
     };
@@ -852,21 +1246,38 @@ export class BilingualSubtitleManager {
 
       isDragging = false;
       handleElement.style.cursor = "grab";
+      dragElement.style.transition = "bottom 0.22s cubic-bezier(0.25, 0.8, 0.25, 1)";
 
       document.removeEventListener("mousemove", onDragMove, { capture: true });
       document.removeEventListener("touchmove", onDragMove, { capture: true });
       document.removeEventListener("mouseup", onDragEnd, { capture: true });
       document.removeEventListener("touchend", onDragEnd, { capture: true });
 
-      const finalBottomPx = dragElement.style.bottom;
-      setTimeout(() => {
-        dragElement.style.bottom = finalBottomPx;
-      }, 50);
+      if (didMove) {
+        const parsedBottom = parseFloat(dragElement.style.bottom);
+        if (!isNaN(parsedBottom)) {
+          if (parsedBottom <= 24) {
+            // 拖回最底部时自动恢复随进度条自适应模式
+            this.#hasUserDragged = false;
+            this.#userCustomBottom = null;
+            this.#syncSubtitlePosition();
+          } else {
+            this.#hasUserDragged = true;
+            this.#userCustomBottom = parsedBottom;
+          }
+        }
+      }
     };
 
     handleElement.addEventListener("mousedown", onDragStart);
     handleElement.addEventListener("touchstart", onDragStart, {
       passive: false,
+    });
+    // 双击字幕条可一键重置为自动吸底模式
+    handleElement.addEventListener("dblclick", () => {
+      this.#hasUserDragged = false;
+      this.#userCustomBottom = null;
+      this.#syncSubtitlePosition();
     });
   }
 
@@ -989,7 +1400,27 @@ export class BilingualSubtitleManager {
 
       const p2 = document.createElement("p");
       p2.style.cssText = this.#setting.translationStyle;
-      p2.textContent = truncateWords(subtitle.translation) || "...";
+      const isFailed = Boolean(subtitle.translation?.includes("[Translation failed]"));
+      if (isFailed) {
+        const retryMatch = subtitle.translation.match(/(\d+\/3)/);
+        p2.textContent = retryMatch
+          ? `↻ Translating… (${retryMatch[1]})`
+          : "↻ Translation unavailable · Click to retry";
+        p2.style.opacity = "0.72";
+        p2.style.fontSize = "0.85em";
+        p2.style.cursor = "pointer";
+        p2.title = "Click to retry translation";
+        p2.addEventListener("click", (e) => {
+          e.stopPropagation();
+          subtitle.translation = "";
+          subtitle.retryCount = 0;
+          subtitle.retryable = true;
+          subtitle.lastTranslateTime = 0;
+          this.#translateAndStore(subtitle);
+        });
+      } else {
+        p2.textContent = truncateWords(subtitle.translation) || "...";
+      }
 
       const isSameText = !subtitle.translation || subtitle.text?.trim() === subtitle.translation?.trim();
 
@@ -1148,7 +1579,7 @@ export class BilingualSubtitleManager {
       vocab = res?.vocab || [];
 
       if (!trText) {
-        throw new Error("Empty translation result");
+        throw new Error(res?.error || "Empty translation result");
       }
       subtitle.translation = trText;
       subtitle.vocab = vocab;

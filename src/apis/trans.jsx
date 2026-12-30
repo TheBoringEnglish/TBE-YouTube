@@ -367,7 +367,7 @@ const genVolcengine = async ({ texts, from, to }) => {
     text: texts.join(" "),
   };
 
-  const url = "https://translate.volcengine.com/crx/translate/v1";
+  const url = "https://translate.volcengine.com/crx/translate/v1/";
   const headers = {
     "Content-type": "application/json",
   };

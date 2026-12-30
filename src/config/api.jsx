@@ -460,7 +460,7 @@ const defaultRequestHook = `async (args, { url, body, headers, userMsg, method }
 };`;
 
 const defaultResponseHook = `async ({ res, ...args }) => {
-  console.log("reaponse hook args:", { res, args });
+  console.log("response hook args:", { res, args });
   // const translations = [["你好", "zh"]];
   // const modelMsg = "";
   // return { translations, modelMsg };
@@ -609,7 +609,7 @@ export const DEFAULT_API_LIST = OPT_ALL_TRANS_TYPES.map((apiType) => ({
   apiType,
 }));
 
-export const DEFAULT_API_TYPE = OPT_TRANS_MICROSOFT;
+export const DEFAULT_API_TYPE = OPT_TRANS_GOOGLE;
 export const DEFAULT_API_SETTING = DEFAULT_API_LIST.find(
   (a) => a.apiType === DEFAULT_API_TYPE
 );

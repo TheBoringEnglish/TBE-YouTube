@@ -1,6 +1,6 @@
 {
   "name": "theboringenglish",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "TheBoringEnglish - YouTube Dual Subtitles Pro",
   "main": "src/subtitle/YouTubeCaptionProvider.js",
   "scripts": {

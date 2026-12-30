@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_app_name__",
   "description": "__MSG_app_description__",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "default_locale": "en",
   "author": "TheBoringEnglish Team",
   "background": {
@@ -22,34 +22,6 @@
       "world": "MAIN"
     }
   ],
-  "commands": {
-    "_execute_action": {
-      "suggested_key": {
-        "default": "Alt+K"
-      }
-    },
-    "toggleTranslate": {
-      "suggested_key": {
-        "default": "Alt+Q"
-      },
-      "description": "__MSG_toggle_translate__"
-    },
-    "openTranbox": {
-      "suggested_key": {
-        "default": "Alt+S"
-      },
-      "description": "__MSG_open_tranbox__"
-    },
-    "toggleStyle": {
-      "suggested_key": {
-        "default": "Alt+C"
-      },
-      "description": "__MSG_toggle_style__"
-    },
-    "openOptions": {
-      "description": "__MSG_open_options__"
-    }
-  },
   "permissions": ["storage", "scripting"],
   "host_permissions": [
     "*://*.youtube.com/*",
@@ -66,7 +38,10 @@
     "*://api.cloudflare.com/*",
     "*://transmart.qq.com/*",
     "*://api.volcengine.com/*",
+    "*://translate.volcengine.com/*",
     "*://dict.youdao.com/*",
+    "*://*.bing.com/*",
+    "*://api.dictionaryapi.dev/*",
     "*://*.theboringenglish.com/*",
     "*://64.110.114.193/*",
     "*://localhost/*",

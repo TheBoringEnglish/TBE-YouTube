@@ -51,7 +51,7 @@ async function runE2E() {
 
   try {
     logStep("Step 1: Launching Chromium with unpacked Manifest V3 extension...");
-    context = await chromium.launchPersistentContext(userDataDir, {
+    const launchOpts = {
       headless: false,
       args: [
         "--headless=new",
@@ -60,7 +60,28 @@ async function runE2E() {
         "--no-sandbox",
         "--disable-gpu",
       ],
-    });
+    };
+    const systemChrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    if (!fs.existsSync(chromium.executablePath())) {
+      const cacheRoot = path.join(os.homedir(), "Library/Caches/ms-playwright");
+      let foundCfT = null;
+      if (fs.existsSync(cacheRoot)) {
+        const dirs = fs.readdirSync(cacheRoot).filter((d) => d.startsWith("chromium-")).sort().reverse();
+        for (const d of dirs) {
+          const cand = path.join(cacheRoot, d, "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing");
+          if (fs.existsSync(cand)) {
+            foundCfT = cand;
+            break;
+          }
+        }
+      }
+      if (foundCfT) {
+        launchOpts.executablePath = foundCfT;
+      } else if (fs.existsSync(systemChrome)) {
+        launchOpts.executablePath = systemChrome;
+      }
+    }
+    context = await chromium.launchPersistentContext(userDataDir, launchOpts);
 
     // 2. Discover extension service worker and extension ID
     let [serviceWorker] = context.serviceWorkers();
@@ -118,8 +139,9 @@ async function runE2E() {
     await navItems[2].click();
     await popupPage.waitForTimeout(200);
     const versionLabel = await popupPage.innerText(".about-value");
-    if (!versionLabel.includes("v1.0.0")) {
-      throw new Error(`Expected version 'v1.0.0', found '${versionLabel}'`);
+    const expectedVersion = `v${JSON.parse(fs.readFileSync(path.join(ROOT_DIR, "manifest.json"), "utf8")).version}`;
+    if (!versionLabel.includes(expectedVersion)) {
+      throw new Error(`Expected version '${expectedVersion}', found '${versionLabel}'`);
     }
     logPass(`Tab interaction: 'About' tab verified (version: ${versionLabel})`);
 
@@ -155,17 +177,27 @@ async function runE2E() {
   <title>TheBoringEnglish E2E Test Video - YouTube</title>
   <style>
     body { margin: 0; background: #0f0f0f; font-family: sans-serif; }
-    #movie_player { position: relative; width: 960px; height: 540px; background: #000; margin: 20px auto; }
+    #movie_player { position: relative; width: 960px; height: 540px; background: #181818; margin: 20px auto; overflow: visible; }
     video.html5-main-video { width: 100%; height: 100%; }
-    .ytp-right-controls { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; z-index: 10; }
-    button.ytp-button { background: none; border: none; color: white; padding: 6px 10px; cursor: pointer; }
+    #ytp-caption-window-container { position: absolute; left: 0; right: 0; bottom: 72px; text-align: center; z-index: 35; pointer-events: none; }
+    #ytp-caption-window-container .ytp-caption-segment { display: inline-block; background: rgba(8, 8, 8, 0.78); color: #fff; font-size: 20px; padding: 4px 10px; border-radius: 4px; }
+    .ytp-chrome-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; z-index: 60; display: flex; justify-content: flex-end; align-items: center; padding: 0 12px; background: linear-gradient(transparent, rgba(0,0,0,0.65)); }
+    .ytp-right-controls { display: flex; align-items: center; height: 48px; line-height: 48px; font-size: 109%; }
+    button.ytp-button { background: none; border: none; color: white; padding: 0 10px; height: 48px; line-height: 48px; cursor: pointer; }
   </style>
 </head>
 <body>
   <div id="movie_player">
     <video class="html5-main-video" src=""></video>
-    <div class="ytp-right-controls">
-      <button class="ytp-subtitles-button ytp-button" aria-pressed="true">CC</button>
+    <div id="ytp-caption-window-container">
+      <span class="ytp-caption-segment">Native YouTube Caption: Hello world!</span>
+    </div>
+    <div class="ytp-chrome-bottom">
+      <div class="ytp-right-controls">
+        <button class="ytp-subtitles-button ytp-button" aria-pressed="true">CC</button>
+        <button class="ytp-button">⚙</button>
+        <button class="ytp-button">⛶</button>
+      </div>
     </div>
   </div>
 </body>
@@ -261,7 +293,8 @@ async function runE2E() {
 
     if (targetWord) {
       await targetWord.hover();
-      await ytPage.waitForTimeout(700);
+      await ytPage.waitForSelector(".theboringenglish-word-footer", { timeout: 6000 }).catch(() => {});
+      await ytPage.waitForTimeout(300);
 
       const tooltipExists = await ytPage.evaluate(() => {
         const tip = document.querySelector(".theboringenglish-word-tooltip");
@@ -287,6 +320,109 @@ async function runE2E() {
     const playerScreenshotPath = path.join(SCREENSHOT_DIR, "youtube-subtitles.png");
     await ytPage.screenshot({ path: playerScreenshotPath });
     logPass(`Screenshot captured: ${playerScreenshotPath}`);
+
+    // Verify auto-bottom on ytp-autohide AND vertical dragging up/down
+    await ytPage.evaluate(() => {
+      document.getElementById("movie_player")?.classList.add("ytp-autohide");
+    });
+    await ytPage.waitForTimeout(300);
+    const autohideBottom = await ytPage.evaluate(() => {
+      return document.querySelector(".theboringenglish-caption-paper")?.style.bottom;
+    });
+    if (autohideBottom !== "16px") {
+      throw new Error(`Expected subtitle bottom '16px' when controls hidden, got '${autohideBottom}'`);
+    }
+    logPass(`Auto-bottom verified when progress bar hides: bottom=${autohideBottom}`);
+
+    await ytPage.evaluate(() => {
+      document.getElementById("movie_player")?.classList.remove("ytp-autohide");
+    });
+    await ytPage.waitForTimeout(300);
+    const visibleBarBottom = await ytPage.evaluate(() => {
+      return document.querySelector(".theboringenglish-caption-paper")?.style.bottom;
+    });
+    if (!visibleBarBottom || visibleBarBottom === "16px") {
+      throw new Error(`Expected subtitle to lift above controls when visible, got '${visibleBarBottom}'`);
+    }
+    logPass(`Auto-lift verified when progress bar reappears: bottom=${visibleBarBottom}`);
+
+    // Drag subtitle vertically upward by 120px and verify position persists
+    const boxBefore = await ytPage.locator(".theboringenglish-caption-window").boundingBox();
+    if (boxBefore) {
+      const cx = boxBefore.x + boxBefore.width / 2;
+      const cy = boxBefore.y + boxBefore.height / 2;
+      await ytPage.mouse.move(cx, cy);
+      await ytPage.mouse.down();
+      await ytPage.mouse.move(cx, cy - 120, { steps: 6 });
+      await ytPage.mouse.up();
+      await ytPage.waitForTimeout(200);
+      const boxAfter = await ytPage.locator(".theboringenglish-caption-window").boundingBox();
+      if (!boxAfter || boxBefore.y - boxAfter.y < 80) {
+        throw new Error(`Vertical drag failed: before.y=${boxBefore.y}, after.y=${boxAfter?.y}`);
+      }
+      logPass(`Vertical drag verified: moved up by ${Math.round(boxBefore.y - boxAfter.y)}px`);
+      // Double-click to reset back to auto mode
+      await ytPage.mouse.dblclick(boxAfter.x + boxAfter.width / 2, boxAfter.y + boxAfter.height / 2);
+      await ytPage.waitForTimeout(200);
+    }
+
+    // Open TBE Menu WHILE subtitles are visible to verify z-index stacking & compact line-height
+    await tbeButton.click();
+    await ytPage.waitForTimeout(350);
+    const menuAudit = await ytPage.evaluate(() => {
+      const host = document.getElementById("theboringenglish-subtitle-menus");
+      const panel = host?.shadowRoot?.querySelector("div > div");
+      const paper = document.querySelector(".theboringenglish-caption-paper");
+      const rect = panel?.getBoundingClientRect();
+      return {
+        menuHeight: rect ? Math.round(rect.height) : 0,
+        menuWidth: rect ? Math.round(rect.width) : 0,
+        paperZ: paper ? window.getComputedStyle(paper).zIndex : null,
+      };
+    });
+    if (menuAudit.menuHeight === 0 || menuAudit.menuHeight > 360) {
+      throw new Error(`Menu height out of compact range (possible line-height leak): ${menuAudit.menuHeight}px`);
+    }
+    if (Number(menuAudit.paperZ) >= 60) {
+      throw new Error(`Caption paper z-index (${menuAudit.paperZ}) overlaps .ytp-chrome-bottom (60)`);
+    }
+    logPass(`Menu layout & stacking verified: ${menuAudit.menuWidth}x${menuAudit.menuHeight}px, caption z-index=${menuAudit.paperZ}`);
+
+    const menuShotPath = path.join(SCREENSHOT_DIR, "youtube-menu-open.png");
+    await ytPage.screenshot({ path: menuShotPath });
+    logPass(`Screenshot captured: ${menuShotPath}`);
+
+    // Click Hero Enable Plugin switch OFF and verify YouTube native captions are restored
+    await ytPage.evaluate(() => {
+      const host = document.getElementById("theboringenglish-subtitle-menus");
+      const heroRow = host?.shadowRoot?.querySelector("div > div > div");
+      heroRow?.click();
+    });
+    await ytPage.waitForTimeout(400);
+    const disabledState = await ytPage.evaluate(() => {
+      const ytCap = document.getElementById("ytp-caption-window-container");
+      const tbePaper = document.querySelector(".theboringenglish-caption-paper");
+      return {
+        ytCapDisplay: ytCap ? window.getComputedStyle(ytCap).display : "missing",
+        hasTbePaper: Boolean(tbePaper),
+      };
+    });
+    if (disabledState.ytCapDisplay === "none" || disabledState.hasTbePaper) {
+      throw new Error(`Expected native captions restored and TBE overlay removed, got: ${JSON.stringify(disabledState)}`);
+    }
+    logPass(`Disable Plugin verified: native captions restored (display: ${disabledState.ytCapDisplay}), TBE overlay removed`);
+
+    const disabledShotPath = path.join(SCREENSHOT_DIR, "youtube-disabled-native.png");
+    await ytPage.screenshot({ path: disabledShotPath });
+    logPass(`Screenshot captured: ${disabledShotPath}`);
+
+    // Re-enable plugin for shortcut test
+    await ytPage.evaluate(() => {
+      const host = document.getElementById("theboringenglish-subtitle-menus");
+      const heroRow = host?.shadowRoot?.querySelector("div > div > div");
+      heroRow?.click();
+    });
+    await ytPage.waitForTimeout(300);
 
     // Verify keyboard shortcut dispatch (Alt+Q toggles bilingual view)
     logStep("Step 6: Testing keyboard shortcuts & anti-jitter stability...");

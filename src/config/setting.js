@@ -3,7 +3,7 @@ import {
   OPT_DICT_BING,
   OPT_SUG_YOUDAO,
   DEFAULT_HTTP_TIMEOUT,
-  OPT_TRANS_MICROSOFT,
+  OPT_TRANS_GOOGLE,
   DEFAULT_API_LIST,
   OPT_LANGS_TO,
 } from "./api";
@@ -52,7 +52,7 @@ export const OPT_INPUT_TRANS_SIGNS = ["/", "//", "\\", "\\\\", ">", ">>"];
 export const DEFAULT_INPUT_SHORTCUT = ["AltLeft", "KeyI"];
 export const DEFAULT_INPUT_RULE = {
   transOpen: true,
-  apiSlug: OPT_TRANS_MICROSOFT,
+  apiSlug: OPT_TRANS_GOOGLE,
   fromLang: "auto",
   toLang: "en",
   triggerShortcut: DEFAULT_INPUT_SHORTCUT,
@@ -77,7 +77,7 @@ export const OPT_TRANBOX_TRIGGER_ALL = [
 export const DEFAULT_TRANBOX_SHORTCUT = ["AltLeft", "KeyS"];
 export const DEFAULT_TRANBOX_SETTING = {
   transOpen: true, // 是否启用划词翻译
-  apiSlugs: [OPT_TRANS_MICROSOFT],
+  apiSlugs: [OPT_TRANS_GOOGLE],
   fromLang: "auto",
   toLang: "zh-CN",
   toLang2: "en",
@@ -97,18 +97,23 @@ export const DEFAULT_TRANBOX_SETTING = {
   enSug: OPT_SUG_YOUDAO, // 英文建议
 };
 
-const SUBTITLE_WINDOW_STYLE = `padding: 0.45em 0.9em;
-background-color: rgba(15, 23, 42, 0.82);
+const SUBTITLE_WINDOW_STYLE = `padding: 0.36em 0.85em;
+background-color: rgba(10, 15, 28, 0.88);
 color: #ffffff;
-line-height: 1.35;
-text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
-border-radius: 8px;
-backdrop-filter: blur(6px);
+line-height: 1.28;
+letter-spacing: -0.01em;
+text-wrap: balance;
+text-shadow: 0 2px 5px rgba(0, 0, 0, 0.82);
+border-radius: 10px;
+border: 1px solid rgba(255, 255, 255, 0.13);
+box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+backdrop-filter: blur(10px);
+-webkit-backdrop-filter: blur(10px);
 display: inline-block`;
 
-const SUBTITLE_ORIGIN_STYLE = `font-size: clamp(1.1rem, 2.2cqw, 2.8rem); font-weight: 600; margin: 0; padding-bottom: 2px;`;
+const SUBTITLE_ORIGIN_STYLE = `font-size: clamp(1.0rem, 1.9cqw, 2.3rem); font-weight: 600; margin: 0; padding-bottom: 2px;`;
 
-const SUBTITLE_TRANSLATION_STYLE = `font-size: clamp(0.95rem, 1.8cqw, 2.4rem); color: #fde68a; margin: 0;`;
+const SUBTITLE_TRANSLATION_STYLE = `font-size: clamp(0.88rem, 1.55cqw, 1.95rem); color: #fde68a; margin: 0;`;
 
 /**
  * 获取浏览器语言并映射到支持的语言代码
@@ -130,7 +135,7 @@ const getBrowserLang = () => {
 
 export const DEFAULT_SUBTITLE_SETTING = {
   enabled: true, // 是否开启
-  apiSlug: OPT_TRANS_MICROSOFT,
+  apiSlug: OPT_TRANS_GOOGLE,
   segSlug: "-", // AI智能断句
   chunkLength: 1000, // AI处理切割长度
   preTrans: 90, // 提前翻译时长
