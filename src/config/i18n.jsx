@@ -1,3 +1,5 @@
+import { TBE_I18N_EXTRA } from "./i18n_tbe";
+
 export const UI_LANGS = [
   ["en", "English"],
   ["zh", "简体中文"],
@@ -11,6 +13,14 @@ export const UI_LANGS = [
   ["it", "Italiano"],
   ["ru", "Русский"],
   ["vi", "Tiếng Việt"],
+  ["th", "ไทย"],
+  ["id", "Bahasa Indonesia"],
+  ["tr", "Türkçe"],
+  ["ar", "العربية"],
+  ["hi", "हिन्दी"],
+  ["nl", "Nederlands"],
+  ["pl", "Polski"],
+  ["uk", "Українська"],
 ];
 
 const customApiLangs = `["en", "English - English"],
@@ -3721,4 +3731,10 @@ export const I18N = {
   },
 };
 
-export const newI18n = (lang) => (key) => I18N[key]?.[lang] || I18N[key]?.["en"] || I18N[key]?.["zh"] || "";
+export const newI18n = (lang) => (key) =>
+  TBE_I18N_EXTRA[key]?.[lang] ||
+  I18N[key]?.[lang] ||
+  TBE_I18N_EXTRA[key]?.["en"] ||
+  I18N[key]?.["en"] ||
+  I18N[key]?.["zh"] ||
+  "";

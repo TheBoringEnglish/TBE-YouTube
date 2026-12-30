@@ -1,38 +1,42 @@
-# TheBoringEnglish (v1.0) — YouTube Dual Subtitles Pro
+# TheBoringEnglish (v1.2) — YouTube Dual Subtitles Pro
 
 [English] | [中文](./README_zh.md)
 
-**TheBoringEnglish** is a powerful browser extension that enhances your YouTube experience with real-time bilingual subtitles and intelligent language learning tools. Designed for learners, professionals, and polyglots who want to absorb languages naturally through video content.
+**TheBoringEnglish** turns every YouTube video into an effortless language lesson with compact real-time bilingual subtitles, instant hover dictionary, optional AI context explanations, and a clean study sidebar — now supporting **20 languages**.
 
 ## ✨ Features
 
-### 🎬 Immersive Dual Subtitles
-Seamlessly embed bilingual subtitles beneath any YouTube video. See the original captions alongside accurate translations — no context-switching needed.
+### 🎬 Compact, Cinema-Grade Dual Subtitles
+Seamlessly embed bilingual subtitles right on YouTube with smart clause-level segmentation and 3 size presets (`Standard` / `Large` / `Cinema`).
+- **Auto-bottom & vertical drag**: Subtitles automatically slide to the bottom when the YouTube control bar hides and lift back up when it appears. Drag vertically anywhere; double-click to reset.
+- **One-click disable**: Toggle off anytime from the popup or player menu to immediately restore native YouTube captions without reloading.
 
-![Bilingual Subtitles](./screenshots/screenshot_dual_subtitles.png)
+![Hero — Dual Subtitles](./screenshots_webstore/screenshot_1.png)
 
-### 📖 Hover-to-Translate Vocabulary
-Hover over any word in the original subtitle to instantly reveal phonetics, definitions, and example sentences. Powered by Microsoft Dictionary for accurate, context-aware results.
+### 📖 Instant Hover Dictionary + AI Context Explain
+Hover over any word in the subtitles to instantly view UK/US phonetics, part-of-speech definitions, bilingual example sentences, and the exact video sentence highlighted in context. Powered by Bing Dictionary with Wiktionary (`dictionaryapi.dev`) fallback.
+- **✨ AI Context Explain**: Connect your own Gemini or OpenAI API key for contextual nuance explanations and common collocations.
+- **Smart playback sync**: The video pauses automatically while you inspect a word and resumes smoothly when you leave.
 
-![Vocabulary Lookup](./screenshots/screenshot_vocabulary_lookup.png)
+![Hover Dictionary & AI Context Explain](./screenshots_webstore/screenshot_2.png)
 
-### ⏯️ Smart Playback Sync
-The video automatically pauses when you explore a new word and resumes when you move away. Learn without missing a beat.
+### 📋 Compact Transcript & Numbered Vocab Sidebar
+- **Clean bilingual transcript**: Scrollable transcript with clickable timestamps and zero clutter.
+- **Collapsed numbered vocab cards**: Looked-up words automatically save as collapsible numbered cards (`01`, `02`, `03`…) so long lists stay effortless to scan.
+- **One-click export**: Export your vocabulary in **JSON**, **CSV**, **TXT**, or **Markdown** — ready for Anki and Notion.
 
-### 📋 Learning Sidebar
-- **Live Caption List**: Full scrollable transcript with clickable timestamps for instant navigation.
-- **Dynamic Word Book**: Automatically collects every word you've looked up, along with its context from the video.
+![Transcript & Vocabulary Sidebar](./screenshots_webstore/screenshot_3.png)
 
-### 📤 Export & Review
-Export your word book in **JSON**, **CSV**, **TXT**, or **Markdown** — ready for Anki, Notion, or any study workflow.
+### 🌐 Zero-Setup Free Engines & 20 Languages
+Built-in **Google Translate** and **Volcengine Translate** free engines with automatic failover and a one-click **Test** button in the popup. Optional BYOK support for **Gemini** and **OpenAI**.
 
-### 🌐 Multiple Translation Engines
-Supports Microsoft Translate, Google Translate, DeepL, and more. Choose the engine that works best for your language pair.
+![20 Languages & Free Engines](./screenshots_webstore/screenshot_4.png)
 
-### 🌍 Internationalization & Smart Language Switch
-The extension fully supports multi-language internationalization (i18n). The user interface is natively localized in Simplified Chinese, Traditional Chinese, English, Japanese, Korean, Spanish, German, French, Portuguese, Italian, Russian, and Vietnamese.
-- **Smart UI Language Mapping**: No manual UI language selection is required. The UI language automatically shifts based on your selected **"Target Language"** in the translation panel.
-- **Seamless Experience**: For instance, when you set your Target Language to "Simplified Chinese", the sidebar, settings popup, and context menus will automatically update to Chinese, providing a highly intuitive and customized learning environment.
+### 🌍 20 Target Languages & Automatic UI Localization
+Supports **Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, German, Spanish, Portuguese, Italian, Russian, Vietnamese, Thai, Indonesian, Turkish, Arabic, Hindi, Dutch, Polish, and Ukrainian** (plus **21 Chrome Web Store locales**).
+- The UI language automatically follows your chosen **Target Language** — no manual setup required.
+
+![Web Sync & Learning Loop](./screenshots_webstore/screenshot_5.png)
 
 ### 🔄 TheBoringEnglish Web Platform Integration
 **TheBoringEnglish** is an AI-driven, immersive English learning platform designed to make language practice natural and engaging through AI-powered intensive reading, smart vocabulary retention, and spoken practice.

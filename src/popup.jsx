@@ -59,6 +59,14 @@ const getBrowserLangForI18n = () => {
     if (lang.startsWith("it")) return "it";
     if (lang.startsWith("ru")) return "ru";
     if (lang.startsWith("vi")) return "vi";
+    if (lang.startsWith("th")) return "th";
+    if (lang.startsWith("id")) return "id";
+    if (lang.startsWith("tr")) return "tr";
+    if (lang.startsWith("ar")) return "ar";
+    if (lang.startsWith("hi")) return "hi";
+    if (lang.startsWith("nl")) return "nl";
+    if (lang.startsWith("pl")) return "pl";
+    if (lang.startsWith("uk")) return "uk";
     return "en";
   } catch {
     return "en";
@@ -108,6 +116,14 @@ const LANG_DISPLAY = {
   "it": { zh: "意大利语", zh_TW: "義大利語", en: "Italian", ja: "イタリア語", ko: "이탈리아어", fr: "Italien", de: "Italienisch", es: "Italiano", pt: "Italiano", it: "Italiano", ru: "Итальянский", vi: "Tiếng Ý" },
   "ru": { zh: "俄语", zh_TW: "俄語", en: "Russian", ja: "ロシア語", ko: "러시아어", fr: "Russe", de: "Russisch", es: "Ruso", pt: "Russo", it: "Russo", ru: "Русский", vi: "Tiếng Nga" },
   "vi": { zh: "越南语", zh_TW: "越南語", en: "Vietnamese", ja: "ベトナム語", ko: "베트남어", fr: "Vietnamien", de: "Vietnamesisch", es: "Vietnamita", pt: "Vietnamita", it: "Vietnamita", ru: "Вьетнамский", vi: "Tiếng Việt" },
+  "th": { zh: "泰语", zh_TW: "泰語", en: "Thai", ja: "タイ語", ko: "태국어", fr: "Thaï", de: "Thailändisch", es: "Tailandés", pt: "Tailandês", it: "Tailandese", ru: "Тайский", vi: "Tiếng Thái", th: "ไทย" },
+  "id": { zh: "印度尼西亚语", zh_TW: "印尼語", en: "Indonesian", ja: "インドネシア語", ko: "인도네시아어", fr: "Indonésien", de: "Indonesisch", es: "Indonesio", pt: "Indonésio", it: "Indonesiano", ru: "Индонезийский", vi: "Tiếng Indonesia", id: "Bahasa Indonesia" },
+  "tr": { zh: "土耳其语", zh_TW: "土耳其語", en: "Turkish", ja: "トルコ語", ko: "터키어", fr: "Turc", de: "Türkisch", es: "Turco", pt: "Turco", it: "Turco", ru: "Турецкий", vi: "Tiếng Thổ Nhĩ Kỳ", tr: "Türkçe" },
+  "ar": { zh: "阿拉伯语", zh_TW: "阿拉伯語", en: "Arabic", ja: "アラビア語", ko: "아랍어", fr: "Arabe", de: "Arabisch", es: "Árabe", pt: "Árabe", it: "Arabo", ru: "Арабский", vi: "Tiếng Ả Rập", ar: "العربية" },
+  "hi": { zh: "印地语", zh_TW: "印地語", en: "Hindi", ja: "ヒンディー語", ko: "힌디어", fr: "Hindi", de: "Hindi", es: "Hindi", pt: "Hindi", it: "Hindi", ru: "Хинди", vi: "Tiếng Hindi", hi: "हिन्दी" },
+  "nl": { zh: "荷兰语", zh_TW: "荷蘭語", en: "Dutch", ja: "オランダ語", ko: "네덜란드어", fr: "Néerlandais", de: "Niederländisch", es: "Neerlandés", pt: "Holandês", it: "Olandese", ru: "Нидерландский", vi: "Tiếng Hà Lan", nl: "Nederlands" },
+  "pl": { zh: "波兰语", zh_TW: "波蘭語", en: "Polish", ja: "ポーランド語", ko: "폴란드어", fr: "Polonais", de: "Polnisch", es: "Polaco", pt: "Polonês", it: "Polacco", ru: "Польский", vi: "Tiếng Ba Lan", pl: "Polski" },
+  "uk": { zh: "乌克兰语", zh_TW: "烏克蘭語", en: "Ukrainian", ja: "ウクライナ語", ko: "우크라이나어", fr: "Ukrainien", de: "Ukrainisch", es: "Ucraniano", pt: "Ucraniano", it: "Ucraíno", ru: "Украинский", vi: "Tiếng Ukraina", uk: "Українська" },
 };
 
 const LANG_NATIVE_NAMES = {
@@ -123,6 +139,14 @@ const LANG_NATIVE_NAMES = {
   "it": "Italiano",
   "ru": "Русский",
   "vi": "Tiếng Việt",
+  "th": "ไทย",
+  "id": "Bahasa Indonesia",
+  "tr": "Türkçe",
+  "ar": "العربية",
+  "hi": "हिन्दी",
+  "nl": "Nederlands",
+  "pl": "Polski",
+  "uk": "Українська",
 };
 
 function StatusDot({ status }) {
@@ -182,6 +206,8 @@ function App() {
     "zh-CN": "zh", "zh-TW": "zh_TW", "en": "en", "ja": "ja",
     "ko": "ko", "fr": "fr", "de": "de", "es": "es",
     "pt": "pt", "it": "it", "ru": "ru", "vi": "vi",
+    "th": "th", "id": "id", "tr": "tr", "ar": "ar",
+    "hi": "hi", "nl": "nl", "pl": "pl", "uk": "uk",
   };
 
   useEffect(() => {

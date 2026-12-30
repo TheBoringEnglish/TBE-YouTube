@@ -1,0 +1,20 @@
+{
+  "app_name": {
+    "message": "TheBoringEnglish - Phụ đề song ngữ YouTube"
+  },
+  "app_description": {
+    "message": "Phụ đề song ngữ YouTube với 20 ngôn ngữ, từ điển di chuột, giải thích AI và xuất sổ từ vựng dễ dàng."
+  },
+  "toggle_translate": {
+    "message": "Toggle Translation"
+  },
+  "toggle_style": {
+    "message": "Toggle Styles"
+  },
+  "open_options": {
+    "message": "Open Setting"
+  },
+  "open_tranbox": {
+    "message": "Open Popup Box"
+  }
+}

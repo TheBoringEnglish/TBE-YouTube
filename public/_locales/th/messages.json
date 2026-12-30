@@ -1,0 +1,20 @@
+{
+  "app_name": {
+    "message": "TheBoringEnglish - คำบรรยายสองภาษา YouTube"
+  },
+  "app_description": {
+    "message": "คำบรรยาย YouTube สองภาษา 20 ภาษา พจนานุกรมแบบโฮเวอร์ อธิบายบริบทด้วย AI และส่งออกคำศัพท์ได้ทันที"
+  },
+  "toggle_translate": {
+    "message": "Toggle Translation"
+  },
+  "toggle_style": {
+    "message": "Toggle Styles"
+  },
+  "open_options": {
+    "message": "Open Setting"
+  },
+  "open_tranbox": {
+    "message": "Open Popup Box"
+  }
+}

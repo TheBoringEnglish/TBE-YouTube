@@ -1,0 +1,20 @@
+{
+  "app_name": {
+    "message": "TheBoringEnglish - ترجمة YouTube المزدوجة"
+  },
+  "app_description": {
+    "message": "ترجمة يوتيوب مزدوجة بـ 20 لغة، قاموس فوري عند التمرير، شرح السياق بالذكاء الاصطناعي وتصدير المفردات."
+  },
+  "toggle_translate": {
+    "message": "Toggle Translation"
+  },
+  "toggle_style": {
+    "message": "Toggle Styles"
+  },
+  "open_options": {
+    "message": "Open Setting"
+  },
+  "open_tranbox": {
+    "message": "Open Popup Box"
+  }
+}

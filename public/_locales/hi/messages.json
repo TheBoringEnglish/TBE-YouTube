@@ -1,0 +1,20 @@
+{
+  "app_name": {
+    "message": "TheBoringEnglish - YouTube द्विभाषी उपशीर्षक"
+  },
+  "app_description": {
+    "message": "20 भाषाओं में YouTube द्विभाषी उपशीर्षक, त्वरित शब्दकोश, AI संदर्भ व्याख्या और शब्दावली निर्यात।"
+  },
+  "toggle_translate": {
+    "message": "Toggle Translation"
+  },
+  "toggle_style": {
+    "message": "Toggle Styles"
+  },
+  "open_options": {
+    "message": "Open Setting"
+  },
+  "open_tranbox": {
+    "message": "Open Popup Box"
+  }
+}

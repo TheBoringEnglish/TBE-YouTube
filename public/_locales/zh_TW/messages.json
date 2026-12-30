@@ -1,20 +1,20 @@
 {
   "app_name": {
-    "message": "TheBoringEnglish"
+    "message": "TheBoringEnglish - YouTube 雙語字幕"
   },
   "app_description": {
-    "message": "YouTube 雙語字幕與語言學習助手。支援雙語字幕、懸停翻譯生詞和智慧播放同步。"
+    "message": "支援20種語言的YouTube雙語字幕：懸停查詞與AI語境精講、可拖動緊湊字幕、編號生詞本與一鍵匯出同步。"
   },
   "toggle_translate": {
-    "message": "開啟翻譯"
+    "message": "Toggle Translation"
   },
   "toggle_style": {
-    "message": "切換樣式"
+    "message": "Toggle Styles"
   },
   "open_options": {
-    "message": "開啟設定"
+    "message": "Open Setting"
   },
   "open_tranbox": {
-    "message": "開啟彈出視窗"
+    "message": "Open Popup Box"
   }
 }

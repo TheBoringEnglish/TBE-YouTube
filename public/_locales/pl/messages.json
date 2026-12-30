@@ -1,0 +1,20 @@
+{
+  "app_name": {
+    "message": "TheBoringEnglish - Dwujęzyczne napisy YouTube"
+  },
+  "app_description": {
+    "message": "Dwujęzyczne napisy YouTube w 20 językach, słownik po najechaniu, wyjaśnienie AI i eksport słownictwa."
+  },
+  "toggle_translate": {
+    "message": "Toggle Translation"
+  },
+  "toggle_style": {
+    "message": "Toggle Styles"
+  },
+  "open_options": {
+    "message": "Open Setting"
+  },
+  "open_tranbox": {
+    "message": "Open Popup Box"
+  }
+}

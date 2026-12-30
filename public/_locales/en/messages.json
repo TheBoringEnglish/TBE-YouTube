@@ -1,9 +1,9 @@
 {
   "app_name": {
-    "message": "TheBoringEnglish"
+    "message": "TheBoringEnglish - YouTube Dual Subtitles"
   },
   "app_description": {
-    "message": "YouTube bilingual subtitles & language learning. Watch with bilingual captions, hover-dictionary, and smart playback sync."
+    "message": "Bilingual YouTube subtitles in 20 languages, instant hover dictionary, AI context explain, smart vocab cards & one-click web sync."
   },
   "toggle_translate": {
     "message": "Toggle Translation"

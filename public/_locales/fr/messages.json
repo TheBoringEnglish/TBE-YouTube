@@ -1,20 +1,20 @@
 {
   "app_name": {
-    "message": "TheBoringEnglish"
+    "message": "TheBoringEnglish - Sous-titres bilingues YouTube"
   },
   "app_description": {
-    "message": "Sous-titres bilingues YouTube et assistant d'apprentissage des langues. Prend en charge les sous-titres bilingues, la traduction au survol et la synchronisation intelligente de la lecture."
+    "message": "Sous-titres YouTube bilingues en 20 langues, dictionnaire au survol, explication IA et export de vocabulaire."
   },
   "toggle_translate": {
-    "message": "Activer/désactiver la traduction"
+    "message": "Toggle Translation"
   },
   "toggle_style": {
-    "message": "Changer de style"
+    "message": "Toggle Styles"
   },
   "open_options": {
-    "message": "Ouvrir les paramètres"
+    "message": "Open Setting"
   },
   "open_tranbox": {
-    "message": "Ouvrir la fenêtre contextuelle"
+    "message": "Open Popup Box"
   }
 }

@@ -1,20 +1,20 @@
 {
   "app_name": {
-    "message": "TheBoringEnglish"
+    "message": "TheBoringEnglish - YouTube Doppel-Untertitel"
   },
   "app_description": {
-    "message": "YouTube zweisprachige Untertitel und Sprachlernassistent. Unterstützt zweisprachige Untertitel, Hover-Übersetzung und intelligente Wiedergabesynchronisation."
+    "message": "Zweisprachige YouTube-Untertitel in 20 Sprachen, Hover-Wörterbuch, KI-Kontexterklärung & Vokabelexport."
   },
   "toggle_translate": {
-    "message": "Übersetzung umschalten"
+    "message": "Toggle Translation"
   },
   "toggle_style": {
-    "message": "Stile umschalten"
+    "message": "Toggle Styles"
   },
   "open_options": {
-    "message": "Einstellungen öffnen"
+    "message": "Open Setting"
   },
   "open_tranbox": {
-    "message": "Popup-Fenster öffnen"
+    "message": "Open Popup Box"
   }
 }

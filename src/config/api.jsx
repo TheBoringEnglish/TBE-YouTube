@@ -176,6 +176,14 @@ export const OPT_LANGS_TO = [
   ["it", "Italian - Italiano"],
   ["ru", "Russian - Русский"],
   ["vi", "Vietnamese - Tiếng Việt"],
+  ["th", "Thai - ไทย"],
+  ["id", "Indonesian - Bahasa Indonesia"],
+  ["tr", "Turkish - Türkçe"],
+  ["ar", "Arabic - العربية"],
+  ["hi", "Hindi - हिन्दी"],
+  ["nl", "Dutch - Nederlands"],
+  ["pl", "Polish - Polski"],
+  ["uk", "Ukrainian - Українська"],
 ];
 export const OPT_LANGS_LIST = OPT_LANGS_TO.map(([lang]) => lang);
 export const OPT_LANGS_FROM = [["auto", "Auto-detect"], ...OPT_LANGS_TO];
@@ -240,6 +248,10 @@ export const OPT_LANGS_TO_SPEC = {
     ["auto", "auto"],
     ["zh-CN", "zh"],
     ["zh-TW", "zh-Hant"],
+    ["hi", "hi"],
+    ["uk", "uk"],
+    ["pl", "pl"],
+    ["nl", "nl"],
   ]),
   [OPT_TRANS_BAIDU]: new Map([
     ...OPT_LANGS_SPEC_DEFAULT,
